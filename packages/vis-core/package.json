@@ -1,6 +1,6 @@
 {
   "name": "@transport-for-the-north/vis-core",
-  "version": "0.16.0",
+  "version": "0.15.0",
   "private": false,
   "type": "module",
   "main": "dist/index.cjs",
@@ -80,6 +80,9 @@
   },
   "scripts": {
     "dev": "vite",
+    "showcase:dev": "npm --prefix ../../apps/showcase run dev",
+    "showcase:dev:with-core-watch": "npm --prefix ../../apps/showcase run dev:with-local-vis-core",
+    "showcase:build": "npm --prefix ../../apps/showcase run build",
     "prepare": "cd ../.. && husky packages/vis-core/.husky",
     "lint:circular": "madge --circular --extensions js,jsx,ts,tsx src",
     "lint:circular-image": "madge --circular --image circular-graph.png --extensions js,jsx,ts,tsx src",
