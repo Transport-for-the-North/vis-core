@@ -66,6 +66,25 @@ import Map from "./Map";
 import { ThemeProvider } from "styled-components";
 import { get } from "lodash";
 
+const triggerMouseMoveFrame = (handler, event) => {
+  const frames = [];
+  const requestAnimationFrameSpy = jest
+    .spyOn(window, "requestAnimationFrame")
+    .mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+
+  try {
+    act(() => {
+      handler(event);
+      while (frames.length) frames.shift()();
+    });
+  } finally {
+    requestAnimationFrameSpy.mockRestore();
+  }
+};
+
 const OriginalPopupClass = (() => {
   class Popup {
     constructor(options) {
@@ -917,12 +936,10 @@ describe("handleMapHover skips hidden layers", () => {
       </ThemeProvider>
     );
     const mousemoveCall = on.mock.calls.find((call) => call[0] === "mousemove");
-    act(() =>
-      mousemoveCall[1]({
-        point: { x: 100, y: 200 },
-        lngLat: { lng: 2.3522, lat: 48.8566 },
-      })
-    );
+    triggerMouseMoveFrame(mousemoveCall[1], {
+      point: { x: 100, y: 200 },
+      lngLat: { lng: 2.3522, lat: 48.8566 },
+    });
   };
 
   beforeEach(() => {
@@ -1021,12 +1038,10 @@ describe("handleMapHover ignores invisible no-data features", () => {
       </ThemeProvider>
     );
     const mousemoveCall = on.mock.calls.find((call) => call[0] === "mousemove");
-    act(() =>
-      mousemoveCall[1]({
-        point: { x: 100, y: 200 },
-        lngLat: { lng: 2.3522, lat: 48.8566 },
-      })
-    );
+    triggerMouseMoveFrame(mousemoveCall[1], {
+      point: { x: 100, y: 200 },
+      lngLat: { lng: 2.3522, lat: 48.8566 },
+    });
   };
   const expectHoverOn = (layerId, id) =>
     expect(setFeatureState).toHaveBeenCalledWith(
