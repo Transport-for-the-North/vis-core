@@ -8,6 +8,25 @@ import { ThemeProvider } from "styled-components";
 
 import { registerInitialBaseSources } from "../../map/baseSources";
 
+const triggerMouseMoveFrame = (handler, event) => {
+  const frames = [];
+  const requestAnimationFrameSpy = jest
+    .spyOn(window, "requestAnimationFrame")
+    .mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+
+  try {
+    act(() => {
+      handler(event);
+      while (frames.length) frames.shift()();
+    });
+  } finally {
+    requestAnimationFrameSpy.mockRestore();
+  }
+};
+
 /**
  * Mocked map controls to prevent undefined errors when the component
  * attempts to enable or disable touch/scroll interactions.
@@ -599,7 +618,10 @@ describe("Test with shouldHaveTooltipOnHover, shouldHaveTooltipOnClick, hoverNul
         </ThemeProvider>
       );
       const mousemoveCall = leftMap.on.mock.calls.find((call) => call[0] === "mousemove");
-      mousemoveCall[1]({ point: { x: 150, y: 150 }, lngLat: { lng: -0.1, lat: 51.5 } });
+      triggerMouseMoveFrame(mousemoveCall[1], {
+        point: { x: 150, y: 150 },
+        lngLat: { lng: -0.1, lat: 51.5 },
+      });
     };
 
     it("does not query a hidden layer on either map", () => {
@@ -664,9 +686,10 @@ describe("Test with shouldHaveTooltipOnHover, shouldHaveTooltipOnClick, hoverNul
         </ThemeProvider>
       );
       const mousemoveCall = leftMap.on.mock.calls.find((call) => call[0] === "mousemove");
-      act(() =>
-        mousemoveCall[1]({ point: { x: 150, y: 150 }, lngLat: { lng: -0.1, lat: 51.5 } })
-      );
+      triggerMouseMoveFrame(mousemoveCall[1], {
+        point: { x: 150, y: 150 },
+        lngLat: { lng: -0.1, lat: 51.5 },
+      });
       return [leftMap, rightMap];
     };
     const feature = (state) => ({
