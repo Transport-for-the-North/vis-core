@@ -106,6 +106,14 @@ const BrandGlobalStyles = createGlobalStyle`
     color: var(--palette-teal);
   }
 
+  .selectable-text,
+  .selectable-text * {
+    -webkit-user-select: text;
+    -moz-user-select: text;
+    -ms-user-select: text;
+    user-select: text;
+  }
+
   .copy-sm {
     font-size: 16px;
     line-height: 24px;
