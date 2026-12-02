@@ -906,7 +906,7 @@ describe("Tests of handleMapHover function", () => {
 });
 
 describe("handleMapHover skips hidden layers", () => {
-  const renderMap = () =>
+  const renderMap = () => {
     render(
       <ThemeProvider theme={theme}>
         <FilterContext.Provider value={mockFilterContext}>
@@ -916,6 +916,14 @@ describe("handleMapHover skips hidden layers", () => {
         </FilterContext.Provider>
       </ThemeProvider>
     );
+    const mousemoveCall = on.mock.calls.find((call) => call[0] === "mousemove");
+    act(() =>
+      mousemoveCall[1]({
+        point: { x: 100, y: 200 },
+        lngLat: { lng: 2.3522, lat: 48.8566 },
+      })
+    );
+  };
 
   beforeEach(() => {
     // Desktop browser: the mousemove handler is only attached on non-touch devices
@@ -935,14 +943,7 @@ describe("handleMapHover skips hidden layers", () => {
         },
       },
     };
-    on.mockImplementation((event, callback) => {
-      if (event === "mousemove") {
-        callback({
-          point: { x: 100, y: 200 },
-          lngLat: { lng: 2.3522, lat: 48.8566 },
-        });
-      }
-    });
+    on.mockImplementation(() => {});
     getLayer.mockReturnValue(true);
     queryRenderedFeatures.mockReturnValue([
       {
@@ -1019,6 +1020,13 @@ describe("handleMapHover ignores invisible no-data features", () => {
         </FilterContext.Provider>
       </ThemeProvider>
     );
+    const mousemoveCall = on.mock.calls.find((call) => call[0] === "mousemove");
+    act(() =>
+      mousemoveCall[1]({
+        point: { x: 100, y: 200 },
+        lngLat: { lng: 2.3522, lat: 48.8566 },
+      })
+    );
   };
   const expectHoverOn = (layerId, id) =>
     expect(setFeatureState).toHaveBeenCalledWith(
@@ -1034,14 +1042,7 @@ describe("handleMapHover ignores invisible no-data features", () => {
       addEventListener: jest.fn(),
       removeEventListener: jest.fn(),
     }));
-    on.mockImplementation((event, callback) => {
-      if (event === "mousemove") {
-        callback({
-          point: { x: 100, y: 200 },
-          lngLat: { lng: 2.3522, lat: 48.8566 },
-        });
-      }
-    });
+    on.mockImplementation(() => {});
     // Only the base layers exist, so no spider overlays are added to the query
     getLayer.mockImplementation((layerId) =>
       layerId.includes("-spider") ? undefined : { type: "fill" }
