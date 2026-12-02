@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import DualMaps from "./DualMaps";
 import { MapContext } from "contexts/MapContext";
 import { FilterContext } from "contexts/FilterContext";
@@ -578,7 +578,9 @@ describe("Test with shouldHaveTooltipOnHover, shouldHaveTooltipOnClick, hoverNul
         </ThemeProvider>
       );
       const mousemoveCall = leftMap.on.mock.calls.find((call) => call[0] === "mousemove");
-      mousemoveCall[1]({ point: { x: 150, y: 150 }, lngLat: { lng: -0.1, lat: 51.5 } });
+      act(() =>
+        mousemoveCall[1]({ point: { x: 150, y: 150 }, lngLat: { lng: -0.1, lat: 51.5 } })
+      );
       return [leftMap, rightMap];
     };
     const feature = (state) => ({
