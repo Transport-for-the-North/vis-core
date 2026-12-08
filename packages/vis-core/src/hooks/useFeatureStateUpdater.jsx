@@ -124,6 +124,15 @@ const updateFeatureStates = (map, layer, data, prevStates) => {
 };
 
 const applyConfiguredWidthFactor = (map, layer) => {
+  if (
+    !map ||
+    typeof map.getLayer !== "function" ||
+    typeof map.getPaintProperty !== "function" ||
+    typeof map.setPaintProperty !== "function"
+  ) {
+    return;
+  }
+
   const widthFactor = Number.isFinite(layer?.defaultWidthFactor)
     ? layer.defaultWidthFactor
     : null;
@@ -223,6 +232,17 @@ export const useFeatureStateUpdater = () => {
    */
   const addFeaturesToMap = useCallback(
     (map, paintProperty, layers, data, colorStyle, layerName, legendMetadata = {}) => {
+      if (
+        !map ||
+        typeof map.isStyleLoaded !== "function" ||
+        typeof map.getLayer !== "function" ||
+        typeof map.getSource !== "function" ||
+        typeof map.setFeatureState !== "function" ||
+        typeof map.removeFeatureState !== "function"
+      ) {
+        return;
+      }
+
       const { maxRetries, baseDelay } = RETRY_CONFIG;
       const retryManager = retryManagerRef.current;
 

@@ -188,4 +188,21 @@ describe("useFeatureStateUpdater addFeaturesToMap", () => {
 
     expect(map.setFeatureState).toHaveBeenCalledTimes(2);
   });
+
+  it("fails safely when map is unavailable during lifecycle transitions", () => {
+    const { result } = renderHook(() => useFeatureStateUpdater());
+
+    expect(() => {
+      act(() => {
+        result.current.addFeaturesToMap(
+          undefined,
+          null,
+          layers,
+          data,
+          "continuous",
+          "layerKey"
+        );
+      });
+    }).not.toThrow();
+  });
 });

@@ -485,6 +485,14 @@ export const MapVisualisation = ({
    */
   const reclassifyAndStyleMap = useCallback(
     (mapItem, combinedDataForClassification, visualisationDataForMap, style, classMethod, layer) => {
+      if (
+        !mapItem ||
+        typeof mapItem.getLayer !== "function" ||
+        typeof mapItem.getPaintProperty !== "function"
+      ) {
+        return;
+      }
+
       if (!mapItem.getLayer(layer)) {
         console.warn(`Layer ${layer} not found on map during reclassifyAndStyleMap`);
         return;
@@ -939,6 +947,14 @@ export const MapVisualisation = ({
 
       const checkLayerAndPerform = () => {
         if (isCleanedUp) return;
+        if (
+          !map ||
+          typeof map.isStyleLoaded !== "function" ||
+          typeof map.getLayer !== "function"
+        ) {
+          setIsApplyingStyle(false);
+          return;
+        }
 
         if (map.isStyleLoaded() && map.getLayer(layerKey)) {
           performReclassification();
@@ -1035,13 +1051,36 @@ export const MapVisualisation = ({
   // Cleanup on unmount
   useEffect(() => {
     return () => {
-      if (map && visualisation?.type === "geojson") {
-        if (map.getLayer(visualisationName)) {
-          map.removeLayer(visualisationName);
+      if (visualisation?.type !== "geojson") return;
+
+      const mapInstance = map;
+      if (
+        !mapInstance ||
+        typeof mapInstance.getLayer !== "function" ||
+        typeof mapInstance.getStyle !== "function" ||
+        typeof mapInstance.removeLayer !== "function" ||
+        typeof mapInstance.getSource !== "function" ||
+        typeof mapInstance.removeSource !== "function"
+      ) {
+        return;
+      }
+
+      if (!mapInstance.getStyle()) return;
+
+      try {
+        if (mapInstance.getLayer(visualisationName)) {
+          mapInstance.removeLayer(visualisationName);
         }
-        if (map.getSource(visualisationName)) {
-          map.removeSource(visualisationName);
+      } catch {
+        // map can already be tearing down during unmount
+      }
+
+      try {
+        if (mapInstance.getSource(visualisationName)) {
+          mapInstance.removeSource(visualisationName);
         }
+      } catch {
+        // map can already be tearing down during unmount
       }
     };
   }, [map, visualisation?.type, visualisationName]);

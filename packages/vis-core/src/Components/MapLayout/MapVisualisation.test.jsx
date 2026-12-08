@@ -154,6 +154,48 @@ describe("Check dispatch function is well throw", () => {
       resetFetchState: jest.fn(),
     });
   });
+
+  describe("geojson cleanup lifecycle safety", () => {
+    afterEach(() => {
+      jest.clearAllMocks();
+    });
+
+    it("does not throw when map getLayer fails during unmount teardown", () => {
+      useFetchVisualisationData.mockReturnValue({
+        data: [],
+        isLoading: false,
+        error: false,
+        dataWasReturnedButFiltered: false,
+        fetchState: DataFetchState.EMPTY,
+        resetFetchState: jest.fn(),
+      });
+
+      const teardownMap = {
+        getLayer: jest.fn(() => {
+          throw new TypeError("Cannot read properties of undefined (reading 'getLayer')");
+        }),
+        getSource: jest.fn(() => null),
+        removeLayer: jest.fn(),
+        removeSource: jest.fn(),
+        getStyle: jest.fn(() => ({ layers: [] })),
+        addSource: jest.fn(),
+        addLayer: jest.fn(),
+        on: jest.fn(),
+        isStyleLoaded: jest.fn(() => true),
+      };
+
+      const { unmount } = render(
+        <MapContext.Provider value={mockMapContext}>
+          <MapVisualisation
+            {...props}
+            map={teardownMap}
+          />
+        </MapContext.Provider>
+      );
+
+      expect(() => unmount()).not.toThrow();
+    });
+  });
   afterEach(() => {
     jest.clearAllMocks();
   });

@@ -227,6 +227,17 @@ export const LayerControlEntry = memo(
       return storedState !== null ? JSON.parse(storedState) : true;
     });
 
+    const isUsableMap = (map) =>
+      Boolean(map) &&
+      typeof map.getLayer === "function" &&
+      typeof map.getPaintProperty === "function";
+
+    const usableMaps = useMemo(
+      () => (Array.isArray(maps) ? maps.filter(isUsableMap) : []),
+      [maps]
+    );
+    const primaryMap = usableMaps[0];
+
     /**
      * Builds a list of "linked" layer IDs that should mirror the base layer's
      * visibility and style changes (label + spider overlays).
@@ -401,11 +412,11 @@ export const LayerControlEntry = memo(
     let currentWidthFactor = null;
     let currentOpacity = null;
 
-    if (maps.length > 0 && maps[0].getLayer(layer.id)) {
+    if (primaryMap?.getLayer(layer.id)) {
       const opacityProp = getOpacityProperty(layer.type);
-      currentOpacity = maps[0].getPaintProperty(layer.id, opacityProp);
+      currentOpacity = primaryMap.getPaintProperty(layer.id, opacityProp);
       currentWidthFactor = widthProp
-        ? maps[0].getPaintProperty(layer.id, widthProp)
+        ? primaryMap.getPaintProperty(layer.id, widthProp)
         : null;
     }
 
@@ -482,7 +493,7 @@ export const LayerControlEntry = memo(
         }
       }
 
-      if (!maps.length || !maps[0].getLayer(layer.id)) {
+      if (!primaryMap || !primaryMap.getLayer(layer.id)) {
         return defaultBandValues || [0, 1, 2, 3, 4];
       }
 
@@ -516,7 +527,7 @@ export const LayerControlEntry = memo(
     }, [
       currentClassMethod,
       customBandsFromState,
-      maps,
+      primaryMap,
       layer.id,
       layer.paint,
       defaultBandValues,
@@ -543,7 +554,8 @@ export const LayerControlEntry = memo(
     const toggleVisibility = () => {
       const newVisibility = visibility === "visible" ? "none" : "visible";
 
-      maps.forEach((map) => {
+      usableMaps.forEach((map) => {
+        if (typeof map.setLayoutProperty !== "function") return;
         const ids = getLinkedLayerIds(map, layer.id);
         ids.forEach((id) => {
           map.setLayoutProperty(id, "visibility", newVisibility);
@@ -570,8 +582,14 @@ export const LayerControlEntry = memo(
       const newVisibility = isChecked ? "visible" : "none";
       setBoundariesVisibility(newVisibility);
 
-      maps.forEach((mapInstance) => {
-        if (!mapInstance || !mapInstance.style) return;
+      usableMaps.forEach((mapInstance) => {
+        if (
+          !mapInstance ||
+          !mapInstance.style ||
+          typeof mapInstance.setLayoutProperty !== "function"
+        ) {
+          return;
+        }
         const boundariesId = mapInstance.getLayer?.(`${layer.id}-boundaries`)
           ? `${layer.id}-boundaries`
           : (layer.name && mapInstance.getLayer?.(`${layer.name}-boundaries`))
@@ -611,7 +629,7 @@ export const LayerControlEntry = memo(
       const newOpacity = parseFloat(e.target.value);
       const baseOpacityProp = getOpacityProperty(layer.type);
 
-      maps.forEach((map) => {
+      usableMaps.forEach((map) => {
         const ids = getLinkedLayerIds(map, layer.id);
 
         // Hover checks use this to skip a layer the user has set to 0
@@ -704,7 +722,7 @@ export const LayerControlEntry = memo(
           ? effectiveDefaultLineOffset
           : undefined;
 
-      maps.forEach((map) => {
+      usableMaps.forEach((map) => {
         const ids = getLinkedLayerIds(map, layer.id);
 
         // Apply factor to all linked layers that share the same paint prop
@@ -767,7 +785,7 @@ export const LayerControlEntry = memo(
     if (showLayerSearch) {
       collapsibleSections.push({
         key: "search",
-        node: <LayerSearch map={maps[0]} layer={layer} />,
+        node: <LayerSearch map={primaryMap} layer={layer} />,
       });
     }
 
