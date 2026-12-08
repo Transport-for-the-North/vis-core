@@ -477,6 +477,29 @@ describe("reclassifyAndStyleMap is called", () => {
       );
     });
   });
+
+  it("does not throw when getLayer throws during joinDataToMap lifecycle", () => {
+    const teardownMap = {
+      ...props.map,
+      getLayer: jest.fn(() => {
+        throw new TypeError("teardown");
+      }),
+      isStyleLoaded: jest.fn(() => true),
+    };
+
+    expect(() => {
+      render(
+        <AppContext.Provider value={mockAppContext}>
+          <MapContext.Provider value={mockMapContext}>
+            <MapVisualisation
+              {...props}
+              map={teardownMap}
+            />
+          </MapContext.Provider>
+        </AppContext.Provider>
+      );
+    }).not.toThrow();
+  });
 });
 
 describe("customBandsHasChanged triggers reclassification", () => {

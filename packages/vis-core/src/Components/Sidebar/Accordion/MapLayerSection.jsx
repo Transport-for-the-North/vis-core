@@ -9,6 +9,14 @@ import {
 } from "../../../map/applicationLayerIds";
 import { getInitialBaseSources } from "../../../map/baseSources";
 
+const safeGetStyle = (map) => {
+  try {
+    return map?.getStyle?.() ?? null;
+  } catch {
+    return null;
+  }
+};
+
 /**
  * MapLayerSection component represents a section for controlling map layers.
  *
@@ -41,7 +49,7 @@ export const MapLayerSection = ({
 
   const updateLayers = useCallback(() => {
     if (maps.length > 0) {
-      const style = maps[0]?.getStyle?.();
+      const style = safeGetStyle(maps[0]);
       if (!style || !style.layers) return;
 
       const newLayers = style.layers;

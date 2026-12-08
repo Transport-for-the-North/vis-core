@@ -82,6 +82,38 @@ const toClassifiableArray = (data, visualisationName) => {
   return [];
 };
 
+const safeGetLayer = (mapInstance, layerId) => {
+  try {
+    return mapInstance?.getLayer?.(layerId) ?? null;
+  } catch {
+    return null;
+  }
+};
+
+const safeGetStyle = (mapInstance) => {
+  try {
+    return mapInstance?.getStyle?.() ?? null;
+  } catch {
+    return null;
+  }
+};
+
+const safeGetSource = (mapInstance, sourceId) => {
+  try {
+    return mapInstance?.getSource?.(sourceId) ?? null;
+  } catch {
+    return null;
+  }
+};
+
+const safeIsStyleLoaded = (mapInstance) => {
+  try {
+    return Boolean(mapInstance?.isStyleLoaded?.());
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Calculates the colour palette based on the provided color scheme and number of bins.
  */
@@ -493,7 +525,8 @@ export const MapVisualisation = ({
         return;
       }
 
-      if (!mapItem.getLayer(layer)) {
+      const layerObject = safeGetLayer(mapItem, layer);
+      if (!layerObject) {
         console.warn(`Layer ${layer} not found on map during reclassifyAndStyleMap`);
         return;
       }
@@ -600,7 +633,6 @@ export const MapVisualisation = ({
       const opacityValue = document.getElementById(`opacity-${layerKey}`)?.value;
 
       // Get layer's default opacity from metadata, fallback to DEFAULT_OPACITY
-      const layerObject = mapItem.getLayer(layer);
       const defaultOpacity = layerObject?.metadata?.defaultOpacity ?? DEFAULT_OPACITY;
 
       const paintProperty = createPaintProperty(
@@ -672,20 +704,21 @@ export const MapVisualisation = ({
       }
       
       if (!hasAnyGeometryNotNull(featureCollection)) {
-        if (map.getLayer(visualisationName)) {
+        if (safeGetLayer(map, visualisationName)) {
           map.removeLayer(visualisationName);
         }
         setNoDataReturned(true);
         return;
       }
       
-      if (!map.getSource(visualisationName)) {
+      const source = safeGetSource(map, visualisationName);
+      if (!source) {
         map.addSource(visualisationName, {
           type: "geojson",
           data: featureCollection,
         });
       } else {
-        map.getSource(visualisationName).setData(featureCollection);
+        source.setData(featureCollection);
       }
 
       const reclassifiedData = reclassifyGeoJSONData(featureCollection, style);
@@ -736,13 +769,16 @@ export const MapVisualisation = ({
         state.layers[layerKey]
       );
 
-      const layers = map.getStyle().layers;
+      const layers = safeGetStyle(map)?.layers;
+      if (!Array.isArray(layers)) {
+        return;
+      }
       const layerIndex = layers.findIndex(
         (layer) => layer.id.includes("-hover") || layer.id === "selected-feature-layer"
       );
       const beforeLayerId = layerIndex !== -1 ? layers[layerIndex].id : undefined;
 
-      if (!map.getLayer(visualisationName)) {
+      if (!safeGetLayer(map, visualisationName)) {
         map.addLayer(
           {
             id: visualisationName,
@@ -769,7 +805,7 @@ export const MapVisualisation = ({
           },
         });
       } else {
-        const existingLayer = map.getLayer(visualisationName);
+        const existingLayer = safeGetLayer(map, visualisationName);
         if (existingLayer) {
           existingLayer.metadata = {
             ...existingLayer.metadata,
@@ -925,7 +961,7 @@ export const MapVisualisation = ({
           if (parsedData) {
             reclassifyAndStyleGeoJSONMap(JSON.parse(parsedData), resolvedStyle);
           } else {
-            const source = map.getSource(visualisationName);
+            const source = safeGetSource(map, visualisationName);
             if (source) {
               source.setData({ type: "FeatureCollection", features: [] });
             }
@@ -956,7 +992,7 @@ export const MapVisualisation = ({
           return;
         }
 
-        if (map.isStyleLoaded() && map.getLayer(layerKey)) {
+        if (safeIsStyleLoaded(map) && safeGetLayer(map, layerKey)) {
           performReclassification();
           setIsApplyingStyle(false);
         } else if (retryCount < maxRetries) {
@@ -965,19 +1001,27 @@ export const MapVisualisation = ({
           cleanupFns.push(() => clearTimeout(timeoutId));
         } else {
           const handleLayerReady = () => {
-            if (isCleanedUp || !map.isStyleLoaded() || !map.getLayer(layerKey)) return;
+            if (isCleanedUp || !safeIsStyleLoaded(map) || !safeGetLayer(map, layerKey)) return;
             cleanup();
             performReclassification();
             setIsApplyingStyle(false);
           };
 
           const cleanup = () => {
-            map.off("styledata", handleLayerReady);
-            map.off("sourcedata", handleLayerReady);
+            try {
+              map.off("styledata", handleLayerReady);
+              map.off("sourcedata", handleLayerReady);
+            } catch {
+              // map can already be tearing down
+            }
           };
 
-          map.on("styledata", handleLayerReady);
-          map.on("sourcedata", handleLayerReady);
+          try {
+            map.on("styledata", handleLayerReady);
+            map.on("sourcedata", handleLayerReady);
+          } catch {
+            setIsApplyingStyle(false);
+          }
           cleanupFns.push(cleanup);
         }
       };
@@ -1065,10 +1109,10 @@ export const MapVisualisation = ({
         return;
       }
 
-      if (!mapInstance.getStyle()) return;
+      if (!safeGetStyle(mapInstance)) return;
 
       try {
-        if (mapInstance.getLayer(visualisationName)) {
+        if (safeGetLayer(mapInstance, visualisationName)) {
           mapInstance.removeLayer(visualisationName);
         }
       } catch {
@@ -1076,7 +1120,7 @@ export const MapVisualisation = ({
       }
 
       try {
-        if (mapInstance.getSource(visualisationName)) {
+        if (safeGetSource(mapInstance, visualisationName)) {
           mapInstance.removeSource(visualisationName);
         }
       } catch {

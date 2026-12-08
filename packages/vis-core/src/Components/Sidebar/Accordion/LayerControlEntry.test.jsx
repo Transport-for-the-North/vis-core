@@ -865,5 +865,33 @@ describe("LayerControlEntry component test", () => {
     const slider = screen.getByRole("slider");
     expect(slider).toHaveValue("0.33");
   });
+
+  it("falls back to the next map when first map getLayer throws during render", () => {
+    const tearingDownMap = {
+      getLayer: jest.fn(() => {
+        throw new TypeError("teardown");
+      }),
+      getPaintProperty: jest.fn(),
+      setPaintProperty: jest.fn(),
+    };
+    const validMap = {
+      getLayer: jest.fn().mockReturnValue(true),
+      getPaintProperty: jest
+        .fn()
+        .mockImplementation((id, prop) => (prop === "fill-opacity" ? 0.41 : 1)),
+      setPaintProperty: jest.fn(),
+    };
+
+    render(
+      <PageContext.Provider value={mockPageContext}>
+        <AppContext.Provider value={mockAppContexte}>
+          <LayerControlEntry {...props} maps={[tearingDownMap, validMap]} />
+        </AppContext.Provider>
+      </PageContext.Provider>
+    );
+
+    const slider = screen.getByRole("slider");
+    expect(slider).toHaveValue("0.41");
+  });
 });
 

@@ -64,6 +64,22 @@ const getLayerSourceId = (layer) =>
   layer?.mapSourceId ??
   layer?.name;
 
+const safeGetLayer = (map, layerName) => {
+  try {
+    return map?.getLayer?.(layerName) ?? null;
+  } catch {
+    return null;
+  }
+};
+
+const safeIsStyleLoaded = (map) => {
+  try {
+    return Boolean(map?.isStyleLoaded?.());
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Updates feature states on the map for the given data.
  * Performs a diff against prevStates to avoid redundant map operations.
@@ -141,7 +157,7 @@ const applyConfiguredWidthFactor = (map, layer) => {
     return;
   }
 
-  const mapLayer = map.getLayer(layer.name);
+  const mapLayer = safeGetLayer(map, layer.name);
   if (!mapLayer) {
     return;
   }
@@ -255,7 +271,7 @@ export const useFeatureStateUpdater = () => {
         }
 
         // Check if style is loaded alongside checking if layer exists
-        if (!map.isStyleLoaded() || !map.getLayer(specifiedLayer.name)) {
+        if (!safeIsStyleLoaded(map) || !safeGetLayer(map, specifiedLayer.name)) {
           if (retryCount < maxRetries) {
             const operationKey = `${layerName}-update`;
             const delay = baseDelay * (retryCount + 1);
@@ -282,7 +298,16 @@ export const useFeatureStateUpdater = () => {
         }
 
         // Get the layer from map and update metadata
-        const layerFromMap = map.getLayer(specifiedLayer.name);
+        const layerFromMap = safeGetLayer(map, specifiedLayer.name);
+        if (!layerFromMap) {
+          if (retryCount < maxRetries) {
+            const operationKey = `${layerName}-update`;
+            const delay = baseDelay * (retryCount + 1);
+            retryManager.schedule(operationKey, () => performUpdate(retryCount + 1), delay);
+          }
+          return;
+        }
+
         layerFromMap.metadata = {
           ...layerFromMap.metadata,
           colorStyle,
@@ -299,18 +324,17 @@ export const useFeatureStateUpdater = () => {
           defaultWidthAppliedRef.current.add(specifiedLayer.name);
         }
 
-        const source = map.getSource?.(getLayerSourceId(specifiedLayer));
-        const tiles = source?.serialize?.().tiles?.join();
-        const lastSource = layerSourcesRef.current.get(specifiedLayer.name);
-        if (lastSource?.source !== source || lastSource?.tiles !== tiles) {
-          layerStatesRef.current.delete(specifiedLayer.name);
-          layerSourcesRef.current.set(specifiedLayer.name, { source, tiles });
-        }
-
-        // Get previous feature states (Map of id -> value) for this layer
-        const prevStates = layerStatesRef.current.get(specifiedLayer.name) || new Map();
-
         try {
+          const source = map.getSource?.(getLayerSourceId(specifiedLayer));
+          const tiles = source?.serialize?.().tiles?.join();
+          const lastSource = layerSourcesRef.current.get(specifiedLayer.name);
+          if (lastSource?.source !== source || lastSource?.tiles !== tiles) {
+            layerStatesRef.current.delete(specifiedLayer.name);
+            layerSourcesRef.current.set(specifiedLayer.name, { source, tiles });
+          }
+
+          // Get previous feature states (Map of id -> value) for this layer
+          const prevStates = layerStatesRef.current.get(specifiedLayer.name) || new Map();
           const newStates = updateFeatureStates(map, specifiedLayer, data, prevStates);
           
           // Store updated feature states
@@ -332,6 +356,12 @@ export const useFeatureStateUpdater = () => {
             }
           }
         } catch (error) {
+          if (retryCount < maxRetries && !retryManager.hasPending(`${layerName}-update`)) {
+            const operationKey = `${layerName}-update`;
+            const delay = baseDelay * (retryCount + 1);
+            retryManager.schedule(operationKey, () => performUpdate(retryCount + 1), delay);
+            return;
+          }
           console.error(`Error updating feature states for ${layerName}:`, error);
         }
       };
@@ -362,10 +392,7 @@ export const useFeatureStateUpdater = () => {
       const specifiedLayer = findLayer(layers, layerName);
       if (!specifiedLayer) return false;
 
-      if (
-        !map.isStyleLoaded?.() ||
-        !map.getLayer?.(specifiedLayer.name)
-      ) {
+      if (!safeIsStyleLoaded(map) || !safeGetLayer(map, specifiedLayer.name)) {
         return false;
       }
 
