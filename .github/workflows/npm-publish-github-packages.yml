@@ -111,3 +111,48 @@ jobs:
           # NODE_AUTH_TOKEN uses the default token for package registry authentication (then don't need additional permissions 
           # in the GitHub App -- important to minimise privileges)
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  sync_main_to_dev:
+    needs: publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      # vis-core-release-bot generates GitHub App Token to bypass dev branch push restrictions
+      - name: Generate GitHub App Token
+        id: generate_token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ steps.generate_token.outputs.token }}
+
+      - name: Configure git identity
+        run: |
+          git config user.name "vis-core-release-bot[bot]"
+          git config user.email "vis-core-release-bot[bot]@users.noreply.github.com"
+
+      - name: Merge main into dev
+        run: |
+          set -e
+          git fetch origin main dev
+          git checkout dev
+          if ! git merge --no-ff --no-edit origin/main; then
+            echo "::error::Failed to merge main into dev. Resolve merge conflicts manually."
+            exit 1
+          fi
+
+      - name: Push updated dev branch
+        run: |
+          set -e
+          if ! git push origin dev; then
+            echo "::error::Failed to push dev after merging main. Check branch protection and required status checks."
+            exit 1
+          fi
