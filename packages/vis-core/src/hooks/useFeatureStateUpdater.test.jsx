@@ -188,4 +188,47 @@ describe("useFeatureStateUpdater addFeaturesToMap", () => {
 
     expect(map.setFeatureState).toHaveBeenCalledTimes(2);
   });
+
+  it("fails safely when map is unavailable during lifecycle transitions", () => {
+    const { result } = renderHook(() => useFeatureStateUpdater());
+
+    expect(() => {
+      act(() => {
+        result.current.addFeaturesToMap(
+          undefined,
+          null,
+          layers,
+          data,
+          "continuous",
+          "layerKey"
+        );
+      });
+    }).not.toThrow();
+  });
+
+  it("fails safely when map methods throw during teardown", () => {
+    const teardownMap = {
+      ...makeMap(),
+      isStyleLoaded: jest.fn(() => {
+        throw new TypeError("teardown");
+      }),
+      getLayer: jest.fn(() => {
+        throw new TypeError("teardown");
+      }),
+    };
+    const { result } = renderHook(() => useFeatureStateUpdater());
+
+    expect(() => {
+      act(() => {
+        result.current.addFeaturesToMap(
+          teardownMap,
+          null,
+          layers,
+          data,
+          "continuous",
+          "layerKey"
+        );
+      });
+    }).not.toThrow();
+  });
 });

@@ -823,5 +823,75 @@ describe("LayerControlEntry component test", () => {
       0.7
     );
   });
+
+  it("uses the first valid map instance when maps starts with undefined", () => {
+    const validMap = {
+      getLayer: jest.fn().mockReturnValue(true),
+      getPaintProperty: jest
+        .fn()
+        .mockImplementation((id, prop) => (prop === "fill-opacity" ? 0.42 : 1)),
+      setPaintProperty: jest.fn(),
+    };
+
+    render(
+      <PageContext.Provider value={mockPageContext}>
+        <AppContext.Provider value={mockAppContexte}>
+          <LayerControlEntry {...props} maps={[undefined, validMap]} />
+        </AppContext.Provider>
+      </PageContext.Provider>
+    );
+
+    const slider = screen.getByRole("slider");
+    expect(slider).toHaveValue("0.42");
+  });
+
+  it("ignores non-map entries without getLayer and still renders safely", () => {
+    const validMap = {
+      getLayer: jest.fn().mockReturnValue(true),
+      getPaintProperty: jest
+        .fn()
+        .mockImplementation((id, prop) => (prop === "fill-opacity" ? 0.33 : 1)),
+      setPaintProperty: jest.fn(),
+    };
+
+    render(
+      <PageContext.Provider value={mockPageContext}>
+        <AppContext.Provider value={mockAppContexte}>
+          <LayerControlEntry {...props} maps={[{}, validMap]} />
+        </AppContext.Provider>
+      </PageContext.Provider>
+    );
+
+    const slider = screen.getByRole("slider");
+    expect(slider).toHaveValue("0.33");
+  });
+
+  it("falls back to the next map when first map getLayer throws during render", () => {
+    const tearingDownMap = {
+      getLayer: jest.fn(() => {
+        throw new TypeError("teardown");
+      }),
+      getPaintProperty: jest.fn(),
+      setPaintProperty: jest.fn(),
+    };
+    const validMap = {
+      getLayer: jest.fn().mockReturnValue(true),
+      getPaintProperty: jest
+        .fn()
+        .mockImplementation((id, prop) => (prop === "fill-opacity" ? 0.41 : 1)),
+      setPaintProperty: jest.fn(),
+    };
+
+    render(
+      <PageContext.Provider value={mockPageContext}>
+        <AppContext.Provider value={mockAppContexte}>
+          <LayerControlEntry {...props} maps={[tearingDownMap, validMap]} />
+        </AppContext.Provider>
+      </PageContext.Provider>
+    );
+
+    const slider = screen.getByRole("slider");
+    expect(slider).toHaveValue("0.41");
+  });
 });
 

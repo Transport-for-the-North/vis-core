@@ -1,4 +1,4 @@
-import React, { memo, useContext, useState, useEffect, useMemo, useRef } from "react";
+import React, { memo, useCallback, useContext, useState, useEffect, useMemo, useRef } from "react";
 import styled from "styled-components";
 import {
   EyeIcon,
@@ -227,6 +227,38 @@ export const LayerControlEntry = memo(
       return storedState !== null ? JSON.parse(storedState) : true;
     });
 
+    const isUsableMap = (map) =>
+      Boolean(map) &&
+      typeof map.getLayer === "function" &&
+      typeof map.getPaintProperty === "function";
+    const safeGetLayer = useCallback((map, layerId) => {
+      try {
+        return map?.getLayer?.(layerId) ?? null;
+      } catch {
+        return null;
+      }
+    }, []);
+
+    const safeGetPaintProperty = useCallback((map, layerId, property) => {
+      try {
+        return map?.getPaintProperty?.(layerId, property);
+      } catch {
+        return undefined;
+      }
+    }, []);
+
+    const usableMaps = useMemo(
+      () => (Array.isArray(maps) ? maps.filter(isUsableMap) : []),
+      [maps]
+    );
+    const primaryMap = usableMaps[0];
+    const primaryMapForLayer = useMemo(
+      () =>
+        usableMaps.find((map) => Boolean(safeGetLayer(map, layer.id))) ??
+        primaryMap,
+      [usableMaps, safeGetLayer, layer.id, primaryMap]
+    );
+
     /**
      * Builds a list of "linked" layer IDs that should mirror the base layer's
      * visibility and style changes (label + spider overlays).
@@ -242,7 +274,7 @@ export const LayerControlEntry = memo(
         `${baseId}-spider`,
         `${baseId}-spider-links`,
       ];
-      return candidates.filter((id) => map.getLayer(id));
+      return candidates.filter((id) => safeGetLayer(map, id));
     }
 
     /**
@@ -401,11 +433,11 @@ export const LayerControlEntry = memo(
     let currentWidthFactor = null;
     let currentOpacity = null;
 
-    if (maps.length > 0 && maps[0].getLayer(layer.id)) {
+    if (safeGetLayer(primaryMapForLayer, layer.id)) {
       const opacityProp = getOpacityProperty(layer.type);
-      currentOpacity = maps[0].getPaintProperty(layer.id, opacityProp);
+      currentOpacity = safeGetPaintProperty(primaryMapForLayer, layer.id, opacityProp);
       currentWidthFactor = widthProp
-        ? maps[0].getPaintProperty(layer.id, widthProp)
+        ? safeGetPaintProperty(primaryMapForLayer, layer.id, widthProp)
         : null;
     }
 
@@ -482,7 +514,7 @@ export const LayerControlEntry = memo(
         }
       }
 
-      if (!maps.length || !maps[0].getLayer(layer.id)) {
+      if (!safeGetLayer(primaryMapForLayer, layer.id)) {
         return defaultBandValues || [0, 1, 2, 3, 4];
       }
 
@@ -516,10 +548,11 @@ export const LayerControlEntry = memo(
     }, [
       currentClassMethod,
       customBandsFromState,
-      maps,
+      primaryMapForLayer,
       layer.id,
       layer.paint,
       defaultBandValues,
+      safeGetLayer,
     ]);
 
     // Diverging line layers are banded on magnitude (width by absolute value, colour by
@@ -543,14 +576,15 @@ export const LayerControlEntry = memo(
     const toggleVisibility = () => {
       const newVisibility = visibility === "visible" ? "none" : "visible";
 
-      maps.forEach((map) => {
+      usableMaps.forEach((map) => {
+        if (typeof map.setLayoutProperty !== "function") return;
         const ids = getLinkedLayerIds(map, layer.id);
         ids.forEach((id) => {
           map.setLayoutProperty(id, "visibility", newVisibility);
         });
 
         const boundariesId = `${layer.id}-boundaries`;
-        if (map.getLayer(boundariesId)) {
+        if (safeGetLayer(map, boundariesId)) {
           if (newVisibility === "none") {
             map.setLayoutProperty(boundariesId, "visibility", "none");
           } else {
@@ -570,11 +604,17 @@ export const LayerControlEntry = memo(
       const newVisibility = isChecked ? "visible" : "none";
       setBoundariesVisibility(newVisibility);
 
-      maps.forEach((mapInstance) => {
-        if (!mapInstance || !mapInstance.style) return;
-        const boundariesId = mapInstance.getLayer?.(`${layer.id}-boundaries`)
+      usableMaps.forEach((mapInstance) => {
+        if (
+          !mapInstance ||
+          !mapInstance.style ||
+          typeof mapInstance.setLayoutProperty !== "function"
+        ) {
+          return;
+        }
+        const boundariesId = safeGetLayer(mapInstance, `${layer.id}-boundaries`)
           ? `${layer.id}-boundaries`
-          : (layer.name && mapInstance.getLayer?.(`${layer.name}-boundaries`))
+          : (layer.name && safeGetLayer(mapInstance, `${layer.name}-boundaries`))
           ? `${layer.name}-boundaries`
           : null;
         if (boundariesId) {
@@ -611,7 +651,7 @@ export const LayerControlEntry = memo(
       const newOpacity = parseFloat(e.target.value);
       const baseOpacityProp = getOpacityProperty(layer.type);
 
-      maps.forEach((map) => {
+      usableMaps.forEach((map) => {
         const ids = getLinkedLayerIds(map, layer.id);
 
         // Hover checks use this to skip a layer the user has set to 0
@@ -623,7 +663,7 @@ export const LayerControlEntry = memo(
         // Circle outlines have their own opacity, so fade them too or they stay visible at 0
         setPaintAcross(
           map,
-          ids.filter((id) => map.getLayer(id)?.type === "circle"),
+          ids.filter((id) => safeGetLayer(map, id)?.type === "circle"),
           "circle-stroke-opacity",
           newOpacity
         );
@@ -704,7 +744,7 @@ export const LayerControlEntry = memo(
           ? effectiveDefaultLineOffset
           : undefined;
 
-      maps.forEach((map) => {
+      usableMaps.forEach((map) => {
         const ids = getLinkedLayerIds(map, layer.id);
 
         // Apply factor to all linked layers that share the same paint prop
@@ -767,7 +807,7 @@ export const LayerControlEntry = memo(
     if (showLayerSearch) {
       collapsibleSections.push({
         key: "search",
-        node: <LayerSearch map={maps[0]} layer={layer} />,
+        node: <LayerSearch map={primaryMapForLayer} layer={layer} />,
       });
     }
 

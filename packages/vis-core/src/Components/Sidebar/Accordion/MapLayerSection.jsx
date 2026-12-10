@@ -9,6 +9,14 @@ import {
 } from "../../../map/applicationLayerIds";
 import { getInitialBaseSources } from "../../../map/baseSources";
 
+const safeGetStyle = (map) => {
+  try {
+    return map?.getStyle?.() ?? null;
+  } catch {
+    return null;
+  }
+};
+
 /**
  * MapLayerSection component represents a section for controlling map layers.
  *
@@ -26,17 +34,22 @@ export const MapLayerSection = ({
   handleCustomBandsChange,
 }) => {
   const { state } = useMapContext();
+  const isUsableMap = (map) =>
+    Boolean(map) &&
+    typeof map.getStyle === "function" &&
+    typeof map.on === "function" &&
+    typeof map.off === "function";
   const maps = useMemo(() => {
     if (Array.isArray(state.maps)) {
-      return state.maps.filter(Boolean);
+      return state.maps.filter(isUsableMap);
     }
-    return [state.map].filter(Boolean);
+    return [state.map].filter(isUsableMap);
   }, [state.maps, state.map]);
   const [layers, setLayers] = useState([]);
 
   const updateLayers = useCallback(() => {
     if (maps.length > 0) {
-      const style = maps[0].getStyle();
+      const style = safeGetStyle(maps[0]);
       if (!style || !style.layers) return;
 
       const newLayers = style.layers;

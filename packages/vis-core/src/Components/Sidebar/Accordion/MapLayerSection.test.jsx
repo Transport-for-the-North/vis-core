@@ -303,4 +303,31 @@ describe("MapLayerSection component test", () => {
     expect(screen.queryByTestId("layer-water")).not.toBeInTheDocument();
     expect(screen.queryByTestId("layer-road_motorway")).not.toBeInTheDocument();
   });
+
+  it("does not crash when getStyle throws during map teardown", () => {
+    const teardownMap = {
+      id: "teardownMap",
+      on: jest.fn(),
+      off: jest.fn(),
+      getStyle: jest.fn(() => {
+        throw new TypeError("teardown");
+      }),
+    };
+
+    const teardownContext = {
+      ...mockMapContext,
+      state: {
+        ...mockMapContext.state,
+        maps: [teardownMap],
+      },
+    };
+
+    expect(() => {
+      render(
+        <MapContext.Provider value={teardownContext}>
+          <MapLayerSection {...props} />
+        </MapContext.Provider>
+      );
+    }).not.toThrow();
+  });
 });
