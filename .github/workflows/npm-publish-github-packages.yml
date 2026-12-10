@@ -96,11 +96,6 @@ jobs:
           cd packages/vis-core
           npm ci
 
-      - name: Build package
-        run: |
-          cd packages/vis-core
-          npm run build
-
       - name: Run semantic-release
         run: npx semantic-release
         working-directory: packages/vis-core

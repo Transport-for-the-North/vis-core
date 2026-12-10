@@ -84,6 +84,7 @@
     "lint:circular": "madge --circular --extensions js,jsx,ts,tsx src",
     "lint:circular-image": "madge --circular --image circular-graph.png --extensions js,jsx,ts,tsx src",
     "prebuild": "npm run lint:circular",
+    "prepack": "npm run build",
     "build": "vite build",
     "build:watch": "vite build --watch",
     "test": "jest --passWithNoTests",
