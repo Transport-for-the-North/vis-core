@@ -205,6 +205,7 @@ describe("BaseApp", () => {
         commitHash: "abcdef123456",
       });
     }, { timeout: 3000 });
+  });
   it("normalises and dispatches an error when Swagger loading fails", async () => {
     const error = Object.assign(new Error("Access denied"), {
       status: 403,
@@ -241,4 +242,4 @@ describe("BaseApp", () => {
   } finally {
     consoleSpy.mockRestore();}
   });
-});
+})
