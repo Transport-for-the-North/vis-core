@@ -1,8 +1,6 @@
 import BaseService from "./Base";
 import { HttpError } from "./HttpError";
 
-export { HttpError };
-
 /**
  * A service class for fetching metadata.
  * @extends BaseService
