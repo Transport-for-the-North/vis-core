@@ -34,6 +34,10 @@ const AccordionContent = styled.div`
   overflow: ${({ $isOpen }) => ($isOpen ? 'visible' : 'hidden')};
   transition: max-height 0.3s ease, padding 0.3s ease;
   padding: ${({ $isOpen }) => ($isOpen ? '15px' : '0')} 20px;
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
   font-family: var(--font-sans);
   font-size: 0.85rem;
   line-height: 1.45;
