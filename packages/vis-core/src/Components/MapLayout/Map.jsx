@@ -15,9 +15,18 @@ import { SpiderLayer } from "./SpiderLayer";
 import MapStyleToggle from "./MapStyleToggle";
 import { useBaseMapTransition } from "hooks/useBaseMapTransition";
 import { getBaseMap } from "../../map/baseMaps";
+import { syncHoverLayers } from "../../map/hoverStyle";
+import {
+  pickNearestFeature,
+  pointerTolerance,
+  queryNearestRenderedFeatures,
+} from "../../map/hoverPicking";
 import {
   getSourceLayer,
   getFeatureStateValue,
+  isFeatureHoverable,
+  isLayerVisibleOnMap,
+  isLayerZeroedBySlider,
   isValidPoint,
   formatNumber,
   replacePlaceholders,
@@ -34,6 +43,9 @@ import MapboxDraw from "@mapbox/mapbox-gl-draw";
 import { RectangleMode } from "@ookla/mapbox-gl-draw-rectangle";
 import debounce from "lodash.debounce";
 import { mapKeys, uniq } from "lodash";
+
+// Gap between the cursor and the hover tooltip, so the tooltip doesn't sit on the hovered feature.
+const HOVER_POPUP_OFFSET = 14;
 
 const StyledMapContainer = styled.div`
   width: 100%;
@@ -55,10 +67,16 @@ function allSpiderOverlayLayerIds(map, stateLayers) {
   Object.keys(stateLayers).forEach((layerId) => {
     const pointsId = `${layerId}-spider`;
     const linksId = `${layerId}-spider-links`;
-    if (map.getLayer(pointsId)) ids.push(pointsId);
-    if (map.getLayer(linksId)) ids.push(linksId);
+    if (isLayerVisibleOnMap(map, pointsId)) ids.push(pointsId);
+    if (isLayerVisibleOnMap(map, linksId)) ids.push(linksId);
   });
   return ids;
+}
+
+/** A larger pointer target on touch screens, to allow for finger size. */
+function touchPointerMinimum() {
+  const isTouch = window.matchMedia("(hover: none), (pointer: coarse)").matches;
+  return isTouch ? Math.round(6 * (window.devicePixelRatio || 1)) : 0;
 }
 
 /**
@@ -149,6 +167,25 @@ const Map = (props) => {
   const lastViewportSignatureRef = useRef({});
   const labelTimeoutRef = useRef(null);
 
+  // Clicks pick the feature the hover shows: the same nearest-first search, the same distance,
+  // and the hovered feature kept while the pointer is on it. Unlike hover, features without
+  // data can be clicked (for example to choose a new origin zone).
+  const pickClickedFeature = useCallback(
+    (point, layerIds) => {
+      if (!map || !point || !layerIds.length) return null;
+      const tolerance = pointerTolerance(
+        layerIds.map((id) => state.layers[resolveBaseLayerIdFromSpiderLayerId(id)]),
+        touchPointerMinimum()
+      );
+      const hovered = prevHoveredFeaturesRef.current;
+      const isHovered = hovered.length
+        ? (feature) => hovered.some((prev) => prev.layerId === feature.layer?.id && prev.featureId === feature.id)
+        : null;
+      return pickNearestFeature(map, point, layerIds, tolerance, (feature) => feature.id != null, isHovered);
+    },
+    [map, state.layers]
+  );
+
   // Single feature picker for map clicks
   const pickFeatureAtPoint = useCallback(
     (point) => {
@@ -159,8 +196,8 @@ const Map = (props) => {
         .filter((id) => map.getLayer(id));
 
       if (filterLayers.length) {
-        const hits = map.queryRenderedFeatures(point, { layers: filterLayers });
-        if (hits.length) return hits[0]; // top-most feature on a filter layer
+        const hit = pickClickedFeature(point, filterLayers);
+        if (hit) return hit; // a filter layer's feature wins
       }
 
       const otherLayers = Object.keys(state.layers).filter(
@@ -170,13 +207,13 @@ const Map = (props) => {
           map.getLayer(id)
       );
       if (otherLayers.length) {
-        const hits = map.queryRenderedFeatures(point, { layers: otherLayers });
-        if (hits.length) return hits[0];
+        const hit = pickClickedFeature(point, otherLayers);
+        if (hit) return hit;
       }
 
       return null;
     },
-    [map, memoizedFilters, state.layers]
+    [map, memoizedFilters, state.layers, pickClickedFeature]
   );
 
   // **Draw control logic
@@ -284,11 +321,23 @@ const Map = (props) => {
       // Treat click-tooltips as hover-tooltips on touch devices
       const isTouchonMobile = window.matchMedia('(hover: none)').matches;
       
+      // Hidden layers (visibility: "none") are skipped so invisible features never get hover effects
       const hoverableLayers = Object.keys(state.layers).filter((layerId) => {
         const cfg = state.layers[layerId];
         const showOnTouch = isTouchonMobile && cfg.shouldHaveTooltipOnClick;
-        return (cfg.shouldHaveTooltipOnHover || showOnTouch) && map.getLayer(layerId);
+        return (cfg.shouldHaveTooltipOnHover || showOnTouch) && isLayerVisibleOnMap(map, layerId);
       });
+
+      // NB if it's a spider layer, we resolve to the base layer to get custom hover handling.
+      const canHoverFeature = (feature) => {
+        const baseLayerId = resolveBaseLayerIdFromSpiderLayerId(feature.layer.id);
+        const layerConfig = state.layers[baseLayerId];
+        return (
+          Boolean(layerConfig) &&
+          !isLayerZeroedBySlider(map, baseLayerId) &&
+          isFeatureHoverable(map, feature, layerConfig)
+        );
+      };
 
       let features = [];
       if (forcedFeatures && forcedFeatures.length) {
@@ -308,37 +357,14 @@ const Map = (props) => {
           return;
         }
 
-        // Determine the maximum bufferSize among the layers
-        const isTouch = window.matchMedia('(hover: none), (pointer: coarse)').matches;
-        const dpr = window.devicePixelRatio || 1;
-        // On touch devices, used a minimum buffer to account for finger size
-        const minTapBufferPx = isTouch ? Math.round(6 * dpr) : 0;
-
-        const BUFFER_FLOOR = 3;
-
-        // Calculate buffer with line width offset to extend from line edge
-        const maxBufferSize = Math.max(
-          BUFFER_FLOOR,
-          minTapBufferPx,
-          ...hoverableLayers.map((layerId) => {
-            const layer = state.layers[layerId];
-            const baseBuffer = layer.bufferSize ?? 0;
-            
-            // For line layers, add half the line width to buffer so it extends from edge
-            if (layer.geometryType === 'line' && layer.mapLayer?.paint?.['line-width']) {
-              const lineWidth = layer.mapLayer.paint['line-width'];
-              // Handle both constant and expression-based line widths
-              const width = typeof lineWidth === 'number' ? lineWidth : 7.5; // Use max default if expression
-              return baseBuffer + (width / 2);
-            }
-            
-            return baseBuffer;
-          })
+        // How far from the pointer a feature can be; clicks use the same distance.
+        const buffer = pointerTolerance(
+          hoverableLayers.map((layerId) => state.layers[layerId]),
+          touchPointerMinimum()
         );
 
         const pointX = e.point.x;
         const pointY = e.point.y;
-        const buffer = Number.isFinite(maxBufferSize) ? maxBufferSize : 0;
         
         const bufferedPoint = [
           [pointX - buffer, pointY - buffer],
@@ -356,13 +382,34 @@ const Map = (props) => {
         }
         
         const spiderOverlayLayerIds = allSpiderOverlayLayerIds(map, state.layers); // Added so we can account for spider layers (dupe points)
-        const featuresWithDuplicates = map.queryRenderedFeatures(bufferedPoint, {
-           layers: [...hoverableLayers, ...spiderOverlayLayerIds],
-         });
+        // Nearest feature first, so the feature under the pointer beats a neighbour that is
+        // merely within tolerance. Features that would not get a hover don't end the search.
+        const isHoverCandidate = (f) => {
+          if (f.id == null || !f.layer?.id) return false;
+          const cfg = state.layers[resolveBaseLayerIdFromSpiderLayerId(f.layer.id)];
+          if (!cfg) return false;
+          const value = getFeatureStateValue(f);
+          return !(cfg.shouldHaveHoverOnlyOnData && (value === null || value === undefined));
+        };
+        const featuresWithDuplicates = queryNearestRenderedFeatures(
+          map,
+          { x: pointX, y: pointY },
+          [...hoverableLayers, ...spiderOverlayLayerIds],
+          buffer,
+          isHoverCandidate,
+          prevHoveredFeaturesRef.current.length
+            ? (f) =>
+                prevHoveredFeaturesRef.current.some(
+                  (prev) => prev.layerId === f.layer?.id && prev.featureId === f.id
+                )
+            : null
+        );
         
-        // Filter out any features that don't have required properties
+        // Filter out any features that don't have required properties, and invisible no-data
+        // features. This happens before picking the first feature and removing duplicates below,
+        // so an invisible feature can't block a visible one underneath it.
         const validFeatures = (featuresWithDuplicates || []).filter(
-          (f) => f && f.id != null && f.layer && f.layer.id
+          (f) => f && f.id != null && f.layer && f.layer.id && canHoverFeature(f)
         );
         
         if (isTouchonMobile) {
@@ -393,26 +440,8 @@ const Map = (props) => {
         return;
       }
 
-      // Filter features based on their individual layer's shouldHaveHoverOnlyOnData setting
-      // NB if it's a spider layer, we resolve to the base layer to get custom hover handling.
-      const filteredFeatures = features.filter((feature) => {
-        const rawLayerId = feature.layer.id;
-        const layerId = resolveBaseLayerIdFromSpiderLayerId(rawLayerId);
-        const layerConfig = state.layers[layerId];
-        if (!layerConfig) return false;
-        
-        const shouldHaveHoverOnlyOnData = layerConfig.shouldHaveHoverOnlyOnData ?? false;
-        
-        // Safely get feature value - feature.state may be null or undefined
-        const featureValue = getFeatureStateValue(feature);
-        
-        // If this layer has shouldHaveHoverOnlyOnData enabled, only include features with data
-        if (shouldHaveHoverOnlyOnData && (featureValue === null || featureValue === undefined)) {
-          return false; // Exclude this feature as it has no data
-        }
-        
-        return true; // Include this feature
-      });
+      // Forced features (from a tap) skip the query above, so they are checked here as well
+      const filteredFeatures = features.filter(canHoverFeature);
 
       // If after filtering we have no features, cleanup and return
       if (filteredFeatures.length === 0) {
@@ -466,6 +495,8 @@ const Map = (props) => {
             prevFeature.featureId === currFeature.featureId
         );
         if (!wasHovered) {
+          // Match the highlight to the layer's current width/size before showing it.
+          syncHoverLayers(map, currFeature.layerId);
           map.setFeatureState(
             {
               source: currFeature.source,
@@ -538,28 +569,11 @@ const Map = (props) => {
         const layerId = resolveBaseLayerIdFromSpiderLayerId(rawLayerId);
         const layerConfig = state.layers[layerId];
         const customTooltip = layerConfig?.customTooltip;
-        const hoverNulls = layerConfig?.hoverNulls ?? true;
         const shouldIncludeMetadata = layerConfig?.hoverTipShouldIncludeMetadata;
-        const shouldHaveHoverOnlyOnData = layerConfig?.shouldHaveHoverOnlyOnData ?? false;
 
         // Safely get feature value
         const featureValue = getFeatureStateValue(feature);
-        const hideValueInTooltip = layerConfig.hideValueInTooltip ?? false; 
-
-        if (
-          !hoverNulls &&
-          (featureValue === null || featureValue === undefined)
-        ) {
-          return; // Skip this feature
-        }
-
-        // If shouldHaveHoverOnlyOnData is enabled, only show hover for features with data
-        if (
-          shouldHaveHoverOnlyOnData &&
-          (featureValue === null || featureValue === undefined)
-        ) {
-          return; // Skip this feature as it has no data
-        }
+        const hideValueInTooltip = layerConfig.hideValueInTooltip ?? false;
 
         const featureName = feature.properties?.name || "";
         const featureValueDisplay =
@@ -662,6 +676,7 @@ const Map = (props) => {
           closeButton: false,
           closeOnClick: false,
           closeOnMove: false,
+          offset: HOVER_POPUP_OFFSET,
         })
           .setLngLat(coordinates)
           .setHTML(aggregatedHtml)
@@ -843,8 +858,11 @@ const Map = (props) => {
   const handleZoom = useCallback(
     (labelZoomLevel, layerId, sourceLayerName, labelNulls) => {
       const mapZoomLevel = map.getZoom();
+      // Labels must never show while their parent layer is hidden
+      const parentHidden =
+        !!map.getLayer(layerId) && map.getLayoutProperty(layerId, 'visibility') === 'none';
 
-      if (mapZoomLevel <= labelZoomLevel) {
+      if (mapZoomLevel <= labelZoomLevel || parentHidden) {
         if (map.getLayer(`${layerId}-label`)) {
           map.setLayoutProperty(`${layerId}-label`, 'visibility', 'none');
         }
@@ -863,6 +881,8 @@ const Map = (props) => {
             if (geometryType === 'LineString' || geometryType === 'MultiLineString') {
               symbolPlacement = 'line';
             }
+
+            const labelOpacity = isLayerZeroedBySlider(map, layerId) ? 0 : 1;
   
             // Create the layer if it does not exist
             map.addLayer({
@@ -883,7 +903,9 @@ const Map = (props) => {
                 'text-color': '#000000',  // Black text
                 'text-halo-color': '#ffffff',  // White halo for readability
                 'text-halo-width': 2.5,
-                'text-opacity': labelNulls ? 1 : ['case', ["in", ["feature-state", "value"], ["literal", [null]]], 0, 1],
+                'text-opacity': labelNulls
+                  ? labelOpacity
+                  : ['case', ["in", ["feature-state", "value"], ["literal", [null]]], 0, labelOpacity],
               }
             });
           }
@@ -972,14 +994,13 @@ const Map = (props) => {
       // Get the list of layer names from the filters
       const layerNames = mapFilters.map((filter) => filter.layer);
 
-      // Query for features from all layers specified in mapFilters
-      const features = map.queryRenderedFeatures(point, {
-        layers: layerNames,
-      });
+      // The feature the hover shows: nearest to the pointer, the hovered one first
+      const feature = pickClickedFeature(
+        point,
+        layerNames.filter((layerId) => map.getLayer(layerId))
+      );
 
-      if (features && features.length > 0) {
-        // Get the top-most feature
-        const feature = features[0];
+      if (feature) {
         const layerId = feature.layer.id;
 
         // Unset the 'selected' state of the previously selected feature for this layer
@@ -996,6 +1017,7 @@ const Map = (props) => {
         }
 
         // Set the 'selected' state of the currently selected feature
+        syncHoverLayers(map, layerId);
         map.setFeatureState(
           {
             source: feature.layer.source,
@@ -1048,7 +1070,7 @@ const Map = (props) => {
         });
       }
     },
-    [isMapReady, map, memoizedFilters, dispatch, filterDispatch]
+    [isMapReady, map, memoizedFilters, dispatch, filterDispatch, pickClickedFeature]
   );
 
   // **Create map hover/tap handler **
