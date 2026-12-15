@@ -139,8 +139,8 @@ const snapRangeToStep = (minVal, maxVal, step) => {
   };
 };
 
-const extractDataRange = (mapState, filter) => {
-  if (!mapState) return null;
+const getTargetVisualisations = (mapState, filter) => {
+  if (!mapState) return [];
 
   const visMaps = [
     mapState.visualisations,
@@ -153,38 +153,59 @@ const extractDataRange = (mapState, filter) => {
       ? filter.visualisations
       : null;
 
+  return visMaps.flatMap((visMap) =>
+    targetNames
+      ? targetNames.map((name) => visMap[name]).filter(Boolean)
+      : Object.values(visMap)
+  );
+};
+
+const extractDataRange = (visualisations) => {
   let min = Infinity;
   let max = -Infinity;
   let found = false;
 
-  visMaps.forEach((visMap) => {
-    const entries = targetNames
-      ? targetNames.map((name) => visMap[name]).filter(Boolean)
-      : Object.values(visMap);
+  visualisations.forEach((vis) => {
+    if (!Array.isArray(vis?.data)) return;
+    const valueField = vis.valueField;
+    for (let i = 0; i < vis.data.length; i++) {
+      const item = vis.data[i];
+      if (!item || typeof item !== "object") continue;
+      const raw =
+        valueField && item[valueField] !== undefined ? item[valueField] : item.value;
+      if (raw === null || raw === undefined || raw === "") continue;
+      const num = Number(raw);
+      if (!Number.isFinite(num)) continue;
+      if (num < min) min = num;
+      if (num > max) max = num;
+      found = true;
+    }
+  });
 
-    entries.forEach((vis) => {
-      if (!Array.isArray(vis?.data)) return;
-      const valueField = vis.valueField;
-      for (let i = 0; i < vis.data.length; i++) {
-        const item = vis.data[i];
-        if (!item || typeof item !== "object") continue;
-        const raw =
-          valueField && item[valueField] !== undefined ? item[valueField] : item.value;
-        if (raw === null || raw === undefined || raw === "") continue;
-        const num = Number(raw);
-        if (!Number.isFinite(num)) continue;
-        if (num < min) min = num;
-        if (num > max) max = num;
-        found = true;
-      }
-    });
+  return found ? { min, max } : null;
+};
+
+// The API's range before minValue/maxValue are applied.
+const extractMetadataRange = (visualisations) => {
+  let min = Infinity;
+  let max = -Infinity;
+  let found = false;
+
+  visualisations.forEach((vis) => {
+    const metaMin = vis?.responseMetadata?.minValue;
+    const metaMax = vis?.responseMetadata?.maxValue;
+    if (!Number.isFinite(metaMin) || !Number.isFinite(metaMax)) return;
+    if (metaMin < min) min = metaMin;
+    if (metaMax > max) max = metaMax;
+    found = true;
   });
 
   return found ? { min, max } : null;
 };
 
 /**
- * Renders a two-way range slider using `filter.min`/`filter.max` when provided, falling back to the active visualisation data range, and a paired max filter.
+ * Renders a two-way range slider and a paired max filter. The track uses `filter.min`/`filter.max`,
+ * else the API's range metadata, else the range of the loaded data.
  */
 const RangeSlider = ({ filter, filters, onChange, disabled }) => {
   const { state: filterState } = useFilterContext();
@@ -206,9 +227,20 @@ const RangeSlider = ({ filter, filters, onChange, disabled }) => {
     [filterState, filter.id, maxFilterId]
   );
 
-  const rawDataRange = useMemo(
-    () => extractDataRange(mapState, filter),
+  const targetVisualisations = useMemo(
+    () => getTargetVisualisations(mapState, filter),
     [mapState?.visualisations, mapState?.leftVisualisations, mapState?.rightVisualisations, filter]
+  );
+  const rawDataRange = useMemo(
+    () => extractDataRange(targetVisualisations),
+    [targetVisualisations]
+  );
+  const metadataRange = useMemo(
+    () => extractMetadataRange(targetVisualisations),
+    [targetVisualisations]
+  );
+  const isDiverging = targetVisualisations.some(
+    (vis) => typeof vis?.style === "string" && vis.style.includes("diverging")
   );
 
   const [observedRange, setObservedRange] = useState(rawDataRange);
@@ -239,12 +271,18 @@ const RangeSlider = ({ filter, filters, onChange, disabled }) => {
 
   const step = filter.interval ?? 1;
   const effectiveRange =
-    observedRange ?? (prevFilterKeyRef.current === nonRangeFilterStateKey ? rawDataRange : null);
+    metadataRange ??
+    observedRange ??
+    (prevFilterKeyRef.current === nonRangeFilterStateKey ? rawDataRange : null);
   const snappedDataRange = effectiveRange
     ? snapRangeToStep(effectiveRange.min, effectiveRange.max, step)
     : null;
 
-  const trackMin = filter.min ?? snappedDataRange?.min ?? 0;
+  const dataTrackMin =
+    snappedDataRange && metadataRange && !isDiverging
+      ? Math.min(0, snappedDataRange.min)
+      : snappedDataRange?.min;
+  const trackMin = filter.min ?? dataTrackMin ?? 0;
   const trackMax = filter.max ?? snappedDataRange?.max ?? trackMin + 100;
   const initialMin = filter.defaultValue ?? trackMin;
   const currentMaxState = maxFilter ? filterState[maxFilter.id] : undefined;
@@ -264,6 +302,38 @@ const RangeSlider = ({ filter, filters, onChange, disabled }) => {
     setMinText(String(nextMin));
     setMaxText(String(nextMax));
   }, [filterState, filter.id, initialMin, currentMaxState, trackMax]);
+
+  // Keep the selection inside the range when other filters change it.
+  const currentMinState = filterState[filter.id];
+  useEffect(() => {
+    if (!metadataRange || draggingRef.current) return;
+
+    const selectedMin = currentMinState ?? initialMin;
+    const hasMaxLimit = maxFilter && currentMaxState != null;
+    const isOutside =
+      selectedMin > trackMax || (hasMaxLimit && currentMaxState < trackMin);
+
+    if (isOutside) {
+      const resetMin =
+        filter.defaultValue != null
+          ? Math.min(Math.max(filter.defaultValue, trackMin), trackMax)
+          : null;
+      if (currentMinState != null && currentMinState !== resetMin) {
+        onChange(filter, resetMin);
+      }
+      if (hasMaxLimit) {
+        onChange(maxFilter, null);
+      }
+      return;
+    }
+
+    if (currentMinState != null && currentMinState < trackMin) {
+      onChange(filter, trackMin);
+    }
+    if (hasMaxLimit && currentMaxState > trackMax) {
+      onChange(maxFilter, trackMax);
+    }
+  }, [metadataRange, trackMin, trackMax, currentMinState, currentMaxState, initialMin, filter, maxFilter, onChange]);
 
   const commitMin = (num) => {
     const clamped = Math.max(trackMin, Number.isFinite(num) ? num : initialMin);

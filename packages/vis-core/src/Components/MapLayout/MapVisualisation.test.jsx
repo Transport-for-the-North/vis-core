@@ -264,6 +264,7 @@ describe("Updating data with UPDATE_ALL_DATA", () => {
   beforeEach(() => {
     useFetchVisualisationData.mockReturnValue({
       data: ["firstELement"],
+      metadata: { minValue: 1, maxValue: 10 },
       isLoading: false,
       error: false,
       dataWasReturnedButFiltered: false,
@@ -285,6 +286,7 @@ describe("Updating data with UPDATE_ALL_DATA", () => {
       payload: {
         visualisationName: "visualisationName",
         data: ["firstELement"],
+        metadata: { minValue: 1, maxValue: 10 },
         left: null,
       },
     });
