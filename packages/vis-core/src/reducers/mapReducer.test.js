@@ -398,3 +398,29 @@ describe("mapReducer UPDATE_PARAMETERISED_LAYER with separateSidePaths", () => {
     expect(layer.path).toContain("year=2040");
   });
 });
+
+describe("mapReducer UPDATE_ALL_DATA", () => {
+  it("stores the response metadata with the data", () => {
+    const initialState = {
+      visualisations: { Flows: { name: "Flows" } },
+      leftVisualisations: { Flows: { name: "Flows" } },
+    };
+    const metadata = { minValue: -20, maxValue: 300 };
+
+    const single = mapReducer(initialState, {
+      type: actionTypes.UPDATE_ALL_DATA,
+      payload: { visualisationName: "Flows", data: [{ id: 1, value: 5 }], metadata, left: null },
+    });
+    expect(single.visualisations.Flows).toEqual({
+      name: "Flows",
+      data: [{ id: 1, value: 5 }],
+      responseMetadata: metadata,
+    });
+
+    const left = mapReducer(initialState, {
+      type: actionTypes.UPDATE_ALL_DATA,
+      payload: { visualisationName: "Flows", data: [], left: true },
+    });
+    expect(left.leftVisualisations.Flows.responseMetadata).toBeNull();
+  });
+});

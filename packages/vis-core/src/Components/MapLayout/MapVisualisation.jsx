@@ -264,6 +264,7 @@ export const MapVisualisation = ({
   const {
     isLoading,
     data: visualisationData,
+    metadata: responseMetadata,
     error,
     dataWasReturnedButFiltered,
     fetchState,
@@ -443,10 +444,10 @@ export const MapVisualisation = ({
     if (!isLoading && visualisationData) {
       dispatch({
         type: actionTypes.UPDATE_ALL_DATA,
-        payload: { visualisationName, data: visualisationData, left },
+        payload: { visualisationName, data: visualisationData, metadata: responseMetadata, left },
       });
     }
-  }, [visualisationData, dispatch, visualisationName, isLoading, left]);
+  }, [visualisationData, responseMetadata, dispatch, visualisationName, isLoading, left]);
 
   // Compute combined data from both left and right visualisations using useMemo (if DualMaps).
   // Always resolves to an array: this feeds reclassifyData, which iterates the records to

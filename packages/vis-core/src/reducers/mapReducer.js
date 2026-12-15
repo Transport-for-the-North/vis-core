@@ -671,6 +671,7 @@ export const mapReducer = (state, action) => {
               [action.payload.visualisationName]: {
                 ...state.leftVisualisations[action.payload.visualisationName],
                 data: action.payload.data,
+                responseMetadata: action.payload.metadata ?? null,
               },
             },
           };
@@ -683,6 +684,7 @@ export const mapReducer = (state, action) => {
               [action.payload.visualisationName]: {
                 ...state.rightVisualisations[action.payload.visualisationName],
                 data: action.payload.data,
+                responseMetadata: action.payload.metadata ?? null,
               },
             },
           };
@@ -695,6 +697,7 @@ export const mapReducer = (state, action) => {
               [action.payload.visualisationName]: {
                 ...state.visualisations[action.payload.visualisationName],
                 data: action.payload.data,
+                responseMetadata: action.payload.metadata ?? null,
               },
             },
           };

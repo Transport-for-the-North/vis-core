@@ -105,6 +105,27 @@ export const unwrapApiResponse = (response) => {
 };
 
 /**
+ * Returns the `metadata` object of a `{ data, metadata }` API response envelope, or null
+ * for a plain array response or an envelope without metadata.
+ *
+ * @param {Array|Object} response - The raw API response.
+ * @returns {Object|null} - The envelope's metadata, e.g. `{ minValue, maxValue }`.
+ */
+export const getApiResponseMetadata = (response) => {
+  if (
+    response !== null &&
+    typeof response === 'object' &&
+    !Array.isArray(response) &&
+    Array.isArray(response.data) &&
+    response.metadata !== null &&
+    typeof response.metadata === 'object'
+  ) {
+    return response.metadata;
+  }
+  return null;
+};
+
+/**
  * Helper: Checks whether all required params in a map have a non-null/undefined value.
  *
  * @param {Object<string, {value:any, required?:boolean}>} paramsMap - Map of param definitions.
@@ -204,6 +225,7 @@ export const useFetchVisualisationData = (
   // filteredData is the viewport‑filtered version of the data.
   const [filteredData, setFilteredData] = useState(null);
   const [error, setError] = useState(null);
+  const [metadata, setMetadata] = useState(null);
   const [hasInitiatedFetch, setHasInitiatedFetch] = useState(false);
 
   // Track previous combined params (query + path) to avoid refetching unnecessarily.
@@ -230,6 +252,7 @@ export const useFetchVisualisationData = (
 
   // Cache for API responses based on query string
   const responseCache = useRef(new Map());
+  const responseMetadataCache = useRef(new Map());
   const maxCacheSize = 20; // Limit cache to avoid excessive memory usage
   const MIN_CACHE_LOADING_MS = 300;
 
@@ -262,6 +285,7 @@ export const useFetchVisualisationData = (
     
     // Clear cache for this visualisation
     responseCache.current.clear();
+    responseMetadataCache.current.clear();
     accumulatedDataRef.current.clear();
     lastFetchedBboxRef.current = null;
     lastFetchedZoomRef.current = null;
@@ -270,6 +294,7 @@ export const useFetchVisualisationData = (
     setHasInitiatedFetch(false);
     setRawData(null);
     setFilteredData(null);
+    setMetadata(null);
     setError(null);
     setLoading(false);
     prevParamsRef.current = undefined;
@@ -404,6 +429,7 @@ export const useFetchVisualisationData = (
         // duration so users still get clear feedback that the action applied.
         if (responseCache.current.has(cacheKey)) {
           const cachedData = responseCache.current.get(cacheKey);
+          const cachedMetadata = responseMetadataCache.current.get(cacheKey) ?? null;
           
           // Keep the existing loading UI visible briefly before applying
           // the cached data so users can see that their action was registered.
@@ -427,6 +453,8 @@ export const useFetchVisualisationData = (
                 setFilteredData(cachedData);
               }
             }
+
+            setMetadata(cachedMetadata);
 
             if (paramsSignatureForThisRequest) {
               prevParamsRef.current = paramsSignatureForThisRequest;
@@ -460,6 +488,7 @@ export const useFetchVisualisationData = (
           });
 
           const responseData = unwrapApiResponse(rawResponse);
+          const fetchedMetadata = getApiResponseMetadata(rawResponse);
 
           // Only set data if request wasn't aborted
           if (currentSignal.aborted) {
@@ -468,11 +497,13 @@ export const useFetchVisualisationData = (
 
           // Store in cache
           responseCache.current.set(cacheKey, responseData);
+          responseMetadataCache.current.set(cacheKey, fetchedMetadata);
           
           // Keep cache size manageable
           if (responseCache.current.size > maxCacheSize) {
             const firstKey = responseCache.current.keys().next().value;
             responseCache.current.delete(firstKey);
+            responseMetadataCache.current.delete(firstKey);
           }
 
           // --- DATA ACCUMULATION LOGIC ---
@@ -494,6 +525,7 @@ export const useFetchVisualisationData = (
           }
 
           setRawData(finalDataToSet);
+          setMetadata(fetchedMetadata);
 
           // If no viewport filtering is requested or not possible, mirror to filteredData.
           if (!currentMap || !currentMapLayerId || !currentShouldFilter) {
@@ -663,6 +695,7 @@ export const useFetchVisualisationData = (
   return {
     isLoading,
     data,
+    metadata,
     error,
     dataWasReturnedButFiltered,
     fetchState,
