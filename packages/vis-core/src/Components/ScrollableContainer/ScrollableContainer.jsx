@@ -50,6 +50,10 @@ const StyledScrollableContainer = styled.div`
   display: ${({ $hidden }) => ($hidden ? "none" : "flex")};
   flex-direction: column;
   align-items: flex-end;
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
   padding: ${PADDING}px;
   gap: ${PADDING}px;
   scrollbar-width: thin;

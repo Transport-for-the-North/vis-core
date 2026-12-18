@@ -10,6 +10,14 @@
   background-color: var(--palette-white);
 }
 
+.landing,
+.landing * {
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
+}
+
 .header-landing {
   height: 50vh;
   display: flex;
