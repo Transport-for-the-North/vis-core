@@ -1,0 +1,45 @@
+name: App Version Dashboard
+
+on:
+  workflow_dispatch:
+    inputs:
+      targetVersion:
+        description: Optional target vis-core version override (for this run only)
+        required: false
+        type: string
+  schedule:
+    - cron: '0 8 * * *'
+
+jobs:
+  generate-dashboard:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Generate dashboard markdown
+        env:
+          DASHBOARD_GH_TOKEN: ${{ secrets.GH_APP_VERSION_DASHBOARD_TOKEN }}
+          TARGET_VIS_CORE_VERSION: ${{ github.event.inputs.targetVersion }}
+        run: node scripts/generate-app-dashboard.mjs
+
+      - name: Commit dashboard updates
+        run: |
+          if git diff --quiet APP_VERSIONS.md; then
+            echo "No dashboard changes detected"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add APP_VERSIONS.md
+          git commit -m "chore: refresh app versions dashboard"
+          git push

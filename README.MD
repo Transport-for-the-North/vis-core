@@ -10,6 +10,18 @@ vis-core uses **Jest** and **React Testing Library** for unit and component test
 
 For full details see [Testing Documentation](./packages/vis-core/docs/Testing%20Documentation.md).
 
+## App Version Dashboard
+
+Track vis-core adoption across consuming applications in [APP_VERSIONS.md](./APP_VERSIONS.md).
+
+To regenerate locally:
+
+```bash
+node scripts/generate-app-dashboard.mjs
+```
+
+Configure tracked repositories and branches in [config/applications.json](./config/applications.json).
+
 ## TODO Create Contributing file
 
 ## Maintainers

@@ -1,0 +1,84 @@
+{
+  "packageName": "@transport-for-the-north/vis-core",
+  "targetVersion": "0.17.0",
+  "applications": [
+    {
+      "name": "EVCI Visualisation Framework",
+      "repository": "Transport-for-the-North/EVCI-Visualisation-Framework",
+      "branches": ["dev", "main"],
+      "packagePath": ""
+    },
+    {
+      "name": "NoRMS Visualisation Framework",
+      "repository": "Transport-for-the-North/NoRMS-Visualisation-Framework",
+      "branches": ["dev", "main"],
+      "packagePath": ""
+    },
+    {
+      "name": "TRSE Visualisation Framework",
+      "repository": "Transport-for-the-North/TRSE-Visualisation-Framework",
+      "branches": ["dev", "main"],
+      "packagePath": ""
+    },
+    {
+      "name": "Strategic Analysis Visualisation Framework",
+      "repository": "Transport-for-the-North/Strategic-Analysis-Visualisation-Framework",
+      "branches": ["dev", "main"],
+      "packagePath": ""
+    },
+    {
+      "name": "Strategic Rail Offer Visualisation Framework",
+      "repository": "Transport-for-the-North/Strategic-Rail-Offer-Visualisation-Framework",
+      "branches": ["dev", "main"],
+      "packagePath": ""
+    },
+    {
+      "name": "NoHAM Visualisation Framework",
+      "repository": "Transport-for-the-North/NoHAM-Visualisation-Framework",
+      "branches": ["dev", "main"],
+      "packagePath": ""
+    },
+    {
+      "name": "BRONTE Visualisation Framework",
+      "repository": "Transport-for-the-North/BRONTE-Visualisation-Framework",
+      "branches": ["dev", "main"],
+      "packagePath": ""
+    },
+    {
+      "name": "CVT Visualisation Framework",
+      "repository": "Transport-for-the-North/CVT-Visualisation-Framework",
+      "branches": ["dev", "main"],
+      "packagePath": ""
+    },
+    {
+      "name": "Severance Visualisation Framework",
+      "repository": "Transport-for-the-North/Severance-Visualisation-Framework",
+      "branches": ["dev", "main"],
+      "packagePath": ""
+    },
+    {
+      "name": "ME Visualisation Framework",
+      "repository": "Transport-for-the-North/ME-Visualisation-Framework",
+      "branches": ["dev", "main"],
+      "packagePath": ""
+    },
+    {
+      "name": "CBD Visualisation Framework",
+      "repository": "Transport-for-the-North/CBD-Visualisation-Framework",
+      "branches": ["dev", "main"],
+      "packagePath": ""
+    },
+    {
+      "name": "dlog visualisation framework",
+      "repository": "Transport-for-the-North/dlog-visualisation-framework",
+      "branches": ["dev", "main"],
+      "packagePath": ""
+    },
+    {
+      "name": "BSIP Visualisation Framework",
+      "repository": "Transport-for-the-North/BSIP-Visualisation-Framework",
+      "branches": ["dev", "main"],
+      "packagePath": ""
+    }
+  ]
+}
