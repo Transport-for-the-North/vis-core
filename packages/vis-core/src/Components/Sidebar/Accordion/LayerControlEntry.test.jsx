@@ -151,6 +151,50 @@ const props = {
 };
 
 describe("LayerControlEntry component test", () => {
+  beforeEach(() => {
+    localStorage.setItem("layer-id-isExpanded", "true");
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it("starts collapsed when no expansion preference is saved", () => {
+    localStorage.removeItem("layer-id-isExpanded");
+
+    render(
+      <PageContext.Provider value={mockPageContext}>
+        <AppContext.Provider value={mockAppContexte}>
+          <LayerControlEntry {...props} />
+        </AppContext.Provider>
+      </PageContext.Provider>
+    );
+
+    expect(screen.getByTestId("ChevronRightIcon")).toBeInTheDocument();
+    expect(screen.getByTestId("HeaderLeft")).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    );
+  });
+
+  it("starts collapsed even when an expanded preference is saved", () => {
+    localStorage.setItem("layer-id-isExpanded", "true");
+
+    render(
+      <PageContext.Provider value={mockPageContext}>
+        <AppContext.Provider value={mockAppContexte}>
+          <LayerControlEntry {...props} />
+        </AppContext.Provider>
+      </PageContext.Provider>
+    );
+
+    expect(screen.getByTestId("ChevronRightIcon")).toBeInTheDocument();
+    expect(screen.getByTestId("HeaderLeft")).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    );
+  });
+
   it("displays layer label, toggles chevron direction and visibility (eye icon) on user actions", async () => {
     render(
       <PageContext.Provider value={mockPageContext}>
@@ -162,13 +206,13 @@ describe("LayerControlEntry component test", () => {
     expect(screen.getByText("id")).toBeInTheDocument();
 
     // Chevron switch
-    const chevronDown = screen.getByTestId("ChevronDownIcon");
-    expect(chevronDown).toBeInTheDocument();
+    const chevronRight = screen.getByTestId("ChevronRightIcon");
+    expect(chevronRight).toBeInTheDocument();
     const buttonHeader = screen.getByTestId("HeaderLeft");
     buttonHeader.click();
     await waitFor(() => {
-      const chevronRight = screen.getByTestId("ChevronRightIcon");
-      expect(chevronRight).toBeInTheDocument();
+      const chevronDown = screen.getByTestId("ChevronDownIcon");
+      expect(chevronDown).toBeInTheDocument();
     });
     // Label id
     expect(screen.getByText("id")).toBeInTheDocument();
