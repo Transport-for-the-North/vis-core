@@ -979,7 +979,7 @@ export const LayerControlEntry = memo(
         </LayerHeader>
         {/* Collapsible Content with Animation */}
         <CollapsibleContent $isExpanded={isExpanded}>
-          {renderSectionList(collapsibleSections)}
+          {isExpanded ? renderSectionList(collapsibleSections) : null}
         </CollapsibleContent>
       </LayerControlContainer>
     );

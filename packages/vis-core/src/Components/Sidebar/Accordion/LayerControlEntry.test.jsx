@@ -159,6 +159,10 @@ describe("LayerControlEntry component test", () => {
     localStorage.clear();
   });
 
+  const expandLayerControls = () => {
+    fireEvent.click(screen.getByTestId("HeaderLeft"));
+  };
+
   it("starts collapsed when no expansion preference is saved", () => {
     localStorage.removeItem("layer-id-isExpanded");
 
@@ -234,6 +238,7 @@ describe("LayerControlEntry component test", () => {
         </AppContext.Provider>
       </PageContext.Provider>
     );
+    expandLayerControls();
     expect(screen.getByText("Zoom to map feature")).toBeInTheDocument();
   });
   it("Choice of opacity, therefore display of the slider", async () => {
@@ -244,6 +249,7 @@ describe("LayerControlEntry component test", () => {
         </AppContext.Provider>
       </PageContext.Provider>
     );
+    expandLayerControls();
     expect(screen.getByText("Opacity")).toBeInTheDocument();
     const slider = screen.getByRole("slider");
     expect(slider).toBeInTheDocument();
@@ -298,6 +304,7 @@ describe("LayerControlEntry component test", () => {
         </AppContext.Provider>
       </PageContext.Provider>
     );
+    expandLayerControls();
     expect(screen.getByText("Width factor")).toBeInTheDocument();
     const slider = screen.getByLabelText("Width factor");
     expect(slider).toBeInTheDocument();
@@ -395,6 +402,7 @@ describe("LayerControlEntry component test", () => {
         </PageContext.Provider>
       </MapContext.Provider>
     );
+    expandLayerControls();
 
     const slider = screen.getByLabelText("Width factor");
     expect(slider).toHaveValue("0.3");
@@ -440,6 +448,7 @@ describe("LayerControlEntry component test", () => {
         </PageContext.Provider>
       </MapContext.Provider>
     );
+    expandLayerControls();
 
     fireEvent.change(screen.getByLabelText("Width factor"), {
       target: { value: "0.6" },
@@ -535,6 +544,7 @@ describe("LayerControlEntry component test", () => {
         </PageContext.Provider>
       </MapContext.Provider>
     );
+    expandLayerControls();
     expect(screen.getByText("Colour scheme")).toBeInTheDocument();
     expect(screen.getByText("Classification method")).toBeInTheDocument();
   });
@@ -583,6 +593,7 @@ describe("LayerControlEntry component test", () => {
         </PageContext.Provider>
       </MapContext.Provider>
     );
+    expandLayerControls();
 
     expect(screen.getByText("Colour scheme")).toBeInTheDocument();
     expect(screen.getByText("Classification method")).toBeInTheDocument();
@@ -618,6 +629,7 @@ describe("LayerControlEntry component test", () => {
         </AppContext.Provider>
       </PageContext.Provider>
     );
+    expandLayerControls();
 
     const slider = screen.getByRole("slider");
     expect(slider).toBeInTheDocument();
@@ -666,6 +678,7 @@ describe("LayerControlEntry component test", () => {
         </AppContext.Provider>
       </PageContext.Provider>
     );
+    expandLayerControls();
     const slider = screen.getByRole("slider");
 
     maps.forEach((map) => expect(isLayerZeroedBySlider(map, "id")).toBe(false));
@@ -705,6 +718,7 @@ describe("LayerControlEntry component test", () => {
           </AppContext.Provider>
         </PageContext.Provider>
       );
+      expandLayerControls();
       fireEvent.change(screen.getByRole("slider", { name: "Opacity" }), { target: { value } });
       return setPaintProperty;
     };
@@ -796,6 +810,7 @@ describe("LayerControlEntry component test", () => {
           </AppContext.Provider>
         </PageContext.Provider>
       );
+      expandLayerControls();
 
       fireEvent.change(screen.getByRole("slider", { name: "Opacity" }), { target: { value: "0" } });
       expect(setPaintProperty).toHaveBeenCalledWith("id-label", "text-opacity", [
@@ -850,6 +865,7 @@ describe("LayerControlEntry component test", () => {
         </AppContext.Provider>
       </PageContext.Provider>
     );
+    expandLayerControls();
 
     const checkbox = screen.getByRole("checkbox", { name: /show zone boundaries/i });
     expect(checkbox).not.toBeChecked();
