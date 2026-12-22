@@ -155,8 +155,8 @@ const SliderValue = styled.span`
  */
 const CollapsibleContent = styled.div`
   overflow: hidden;
-  max-height: ${({ isExpanded }) => (isExpanded ? "1000px" : "0")};
-  opacity: ${({ isExpanded }) => (isExpanded ? "1" : "0")};
+  max-height: ${({ $isExpanded }) => ($isExpanded ? "1000px" : "0")};
+  opacity: ${({ $isExpanded }) => ($isExpanded ? "1" : "0")};
   transition: max-height 0.3s ease, opacity 0.3s ease;
 `;
 
@@ -274,13 +274,7 @@ export const LayerControlEntry = memo(
     );
 
     // State for whether the layer details are expanded
-    const [isExpanded, setIsExpanded] = useState(() => {
-      // Retrieve the expanded state from localStorage during initial render
-      const storedState = localStorage.getItem(
-        `layer-${layer.id}-isExpanded`
-      );
-      return storedState !== null ? JSON.parse(storedState) : true;
-    });
+    const [isExpanded, setIsExpanded] = useState(false);
 
     /**
      * Builds a list of "linked" layer IDs that should mirror the base layer's
@@ -1119,8 +1113,8 @@ export const LayerControlEntry = memo(
           </VisibilityToggle>
         </LayerHeader>
         {/* Collapsible Content with Animation */}
-        <CollapsibleContent isExpanded={isExpanded}>
-          {renderSectionList(collapsibleSections)}
+        <CollapsibleContent $isExpanded={isExpanded}>
+          {isExpanded ? renderSectionList(collapsibleSections) : null}
         </CollapsibleContent>
       </LayerControlContainer>
     );
