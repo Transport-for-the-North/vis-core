@@ -9,6 +9,7 @@ import {
   moveTownCityLabelsToTop,
   TOWN_CITY_LABEL_LAYER_IDS,
   createPaintProperty,
+  resetPaintProperty,
   isFeatureHoverable,
   isLayerZeroedBySlider,
   isNoDataHiddenByPaint,
@@ -700,6 +701,10 @@ describe("isNoDataHiddenByPaint", () => {
     ["circle-categorical", "circle"],
     ["point-continuous", "circle"],
     ["point-diverging", "circle"],
+    ["polygon-stepped", "fill"],
+    ["polygon-likert", "fill"],
+    ["line-stepped", "line"],
+    ["line-likert", "line"],
   ])("detects the no-data rule in the real %s paint", (style, type) => {
     const paint = createPaintProperty([0, 10], style, ["#000", "#fff"], 0.5);
     const map = makeMap(type, paint[opacityPropByType[type]]);
@@ -896,5 +901,141 @@ describe("moveTownCityLabelsToTop", () => {
   it("safely handles maps without getLayer or moveLayer", () => {
     expect(() => moveTownCityLabelsToTop(null)).not.toThrow();
     expect(() => moveTownCityLabelsToTop({})).not.toThrow();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Stepped (Likert) styles
+// ---------------------------------------------------------------------------
+
+describe("stepped and Likert styles", () => {
+  const bins = [0, 20, 40, 60, 80];
+  const colours = ["#c1", "#c2", "#c3", "#c4", "#c5"];
+  const expectedStep = [
+    "step",
+    ["feature-state", "value"],
+    "#c1",
+    20, "#c2",
+    40, "#c3",
+    60, "#c4",
+    80, "#c5",
+  ];
+
+  describe("createPaintProperty", () => {
+    it.each(["polygon-stepped", "polygon-likert"])(
+      "builds a step fill-color for %s and hides null values",
+      (style) => {
+        const paint = createPaintProperty(bins, style, colours, 0.5);
+
+        expect(paint["fill-color"]).toEqual(expectedStep);
+        expect(paint["fill-opacity"]).toEqual([
+          "case",
+          ["==", ["feature-state", "value"], null],
+          0,
+          0.5,
+        ]);
+        expect(paint["fill-outline-color"]).toBe("rgba(255, 255, 0, 0)");
+      }
+    );
+
+    it.each(["line-stepped", "line-likert"])(
+      "builds a step line-color for %s and hides null values",
+      (style) => {
+        const paint = createPaintProperty(bins, style, colours, 0.8);
+
+        expect(paint["line-color"]).toEqual(expectedStep);
+        expect(paint["line-opacity"]).toEqual([
+          "case",
+          ["in", ["feature-state", "value"], ["literal", [null]]],
+          0,
+          0.8,
+        ]);
+      }
+    );
+
+    it("keeps a fixed line width when shouldFixLineWidth is true", () => {
+      const paint = createPaintProperty(bins, "line-stepped", colours, 1, {
+        shouldFixLineWidth: true,
+        fixedLineWidth: 4,
+      });
+
+      expect(paint["line-width"]).toBe(4);
+    });
+
+    it("falls back to the default fixed width of 3 when no fixedLineWidth is given", () => {
+      const paint = createPaintProperty(bins, "line-stepped", colours, 1, {
+        shouldFixLineWidth: true,
+      });
+
+      expect(paint["line-width"]).toBe(3);
+    });
+
+    it("uses the same width interpolation as line-continuous when width is not fixed", () => {
+      const stepped = createPaintProperty(bins, "line-stepped", colours, 1);
+      const continuous = createPaintProperty(bins, "line-continuous", colours, 1);
+
+      expect(stepped["line-width"]).toEqual(continuous["line-width"]);
+      expect(stepped["line-offset"]).toEqual(continuous["line-offset"]);
+    });
+
+    it("honours defaultLineOffset", () => {
+      const paint = createPaintProperty(bins, "line-stepped", colours, 1, {
+        defaultLineOffset: 0,
+      });
+
+      expect(paint["line-offset"]).toBe(0);
+    });
+
+    it("returns a single colour instead of an invalid step when there is only one bin", () => {
+      const paint = createPaintProperty([5], "polygon-stepped", ["#c1"], 0.5);
+
+      expect(paint["fill-color"]).toBe("#c1");
+    });
+  });
+
+  describe("resetPaintProperty", () => {
+    it.each(["polygon-stepped", "polygon-likert"])("clears %s to transparent", (style) => {
+      expect(resetPaintProperty(style)).toEqual(resetPaintProperty("polygon-continuous"));
+    });
+
+    it.each(["line-stepped", "line-likert"])("clears %s to transparent", (style) => {
+      expect(resetPaintProperty(style)).toEqual(resetPaintProperty("line-continuous"));
+    });
+  });
+
+  describe("reclassifyData", () => {
+    const data = [5, 15, 25, 35, 45, 55, 65, 75, 85, 95].map((value, id) => ({ id, value }));
+
+    it.each(["line-stepped", "line-likert", "polygon-stepped", "polygon-likert"])(
+      "classifies %s numerically, the same as continuous",
+      (style) => {
+        const stepped = reclassifyData(data, style, "q", [], {}, {});
+        const continuous = reclassifyData(data, "line-continuous", "q", [], {}, {});
+
+        expect(stepped.length).toBeGreaterThan(1);
+        expect(stepped).toEqual(continuous);
+      }
+    );
+
+    it("returns configured band values as-is for the default classification", () => {
+      const defaultBands = [
+        {
+          name: "risk",
+          metric: [{ name: "risk", values: bins, colours }],
+        },
+      ];
+
+      expect(
+        reclassifyData(data, "line-stepped", "d", defaultBands, { category: "risk" }, {}, {
+          bandMetricName: "risk",
+        })
+      ).toEqual(bins);
+    });
+
+    it("returns custom bands for the custom classification", () => {
+      expect(
+        reclassifyData(data, "polygon-likert", "c", [], {}, {}, { customBands: [1, 2, 3, 4, 5] })
+      ).toEqual([1, 2, 3, 4, 5]);
+    });
   });
 });

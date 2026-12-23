@@ -94,7 +94,157 @@ describe("interpretColorExpression", () => {
     ]);
   });
 
+  it("keeps the base colour as the first stop of a step expression", () => {
+    const expression = [
+      "step",
+      ["feature-state", "value"],
+      "#c1",
+      20, "#c2",
+      40, "#c3",
+      60, "#c4",
+      80, "#c5",
+    ];
+    const result = interpretColorExpression(expression);
+    expect(result).toEqual([
+      { value: 0, color: "#c1" },
+      { value: "20", color: "#c2" },
+      { value: "40", color: "#c3" },
+      { value: "60", color: "#c4" },
+      { value: "80", color: "#c5" },
+    ]);
+  });
+
+  it("returns only the base stop for a step expression with no thresholds", () => {
+    const result = interpretColorExpression(["step", ["feature-state", "value"], "#c1"]);
+    expect(result).toEqual([{ value: 0, color: "#c1" }]);
+  });
+
+  it("still reads interpolate stops from index 3", () => {
+    const expression = [
+      "interpolate",
+      ["linear"],
+      ["feature-state", "value"],
+      0, "#c1",
+      1000, "#c2",
+    ];
+    const result = interpretColorExpression(expression);
+    expect(result).toEqual([
+      { value: "0", color: "#c1" },
+      { value: "1,000", color: "#c2" },
+    ]);
+  });
+
   // Add more test cases for different types of color expressions
+});
+
+describe("DynamicLegend stepped styles", () => {
+  const likertLabels = [
+    "0-20 (Very low)",
+    "20-40 (Low)",
+    "40-60 (Medium)",
+    "60-80 (High)",
+    "80-100 (Very high)",
+  ];
+  const stepColour = [
+    "step",
+    ["feature-state", "value"],
+    "#c1",
+    20, "#c2",
+    40, "#c3",
+    60, "#c4",
+    80, "#c5",
+  ];
+
+  const renderLegend = ({ colorStyle, colourExpression, withLabels = false }) => {
+    const map = {
+      ...mockMap,
+      on: jest.fn(),
+      off: jest.fn(),
+      getStyle: jest.fn(() => ({
+        layers: [
+          {
+            id: "risk-links",
+            type: "line",
+            metadata: { isStylable: true, colorStyle },
+            paint: {
+              "line-color": colourExpression,
+              "line-width": 3,
+              "line-opacity": ["case", ["in", ["feature-state", "value"], ["literal", [null]]], 0, 1],
+            },
+          },
+        ],
+      })),
+    };
+
+    const state = {
+      filters: [],
+      layers: {},
+      currentZoom: 10,
+      visualisations: withLabels
+        ? { risk: { joinLayer: "risk-links", queryParams: { metric: { value: "risk" } } } }
+        : {},
+    };
+    const defaultBands = withLabels
+      ? [
+          {
+            name: "risk-page",
+            metric: [
+              {
+                name: "risk",
+                values: [0, 20, 40, 60, 80],
+                colours: ["#c1", "#c2", "#c3", "#c4", "#c5"],
+                labels: likertLabels,
+              },
+            ],
+          },
+        ]
+      : [];
+    const currentPage = {
+      pageName: "risk-page",
+      config: { filters: [{ containsLegendInfo: true, paramName: "metric" }] },
+    };
+
+    render(
+      <MapContext.Provider value={{ state }}>
+        <AppContext.Provider value={{ defaultBands }}>
+          <PageContext.Provider value={currentPage}>
+            <DynamicLegend map={map} />
+          </PageContext.Provider>
+        </AppContext.Provider>
+      </MapContext.Provider>
+    );
+
+    act(() => {
+      map.on.mock.calls.find((call) => call[0] === "styledata")[1]();
+    });
+  };
+
+  it.each(["stepped", "likert"])(
+    "shows one discrete swatch per configured label for %s layers",
+    (colorStyle) => {
+      renderLegend({ colorStyle, colourExpression: stepColour, withLabels: true });
+
+      likertLabels.forEach((label) => {
+        expect(screen.getByText(label)).toBeInTheDocument();
+      });
+    }
+  );
+
+  it.each(["stepped", "likert"])("offers no continuous bar toggle for %s layers", (colorStyle) => {
+    renderLegend({ colorStyle, colourExpression: stepColour });
+
+    expect(screen.getByText("risk-links")).toBeInTheDocument();
+    expect(screen.queryByTitle("Legend options")).not.toBeInTheDocument();
+  });
+
+  it("still offers the continuous bar toggle for continuous layers", () => {
+    renderLegend({
+      colorStyle: "continuous",
+      colourExpression: ["interpolate", ["linear"], ["feature-state", "value"], 0, "#c1", 80, "#c5"],
+    });
+
+    expect(screen.getByTitle("Legend options")).toBeInTheDocument();
+  });
 });
 
 describe("DynamicLegend", () => {

@@ -1,5 +1,6 @@
 /**
  * Object containing various color schemes categorized into continuous, diverging, and categorical types.
+ * stepped and likert are aliases of continuous.
  * @constant
  * @property {string[]} continuous - Array of continuous color schemes.
  * @property {string[]} diverging - Array of diverging color schemes.
@@ -47,6 +48,11 @@ export const colorSchemes = {
       "Set3",
     ],
   };
+
+// Stepped (Likert) styles band sequential data, so they offer the same palettes
+// as continuous.
+colorSchemes.stepped = colorSchemes.continuous;
+colorSchemes.likert = colorSchemes.continuous;
 
 export const colourSchemeSelectionColour = {
   "Blues": "red",

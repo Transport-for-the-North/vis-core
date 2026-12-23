@@ -104,8 +104,18 @@ export const interpretColorExpression = (expression) => {
   } else if (Array.isArray(expression)) {
     // Handle different types of expressions
     switch (expression[0]) {
+      case "step": {
+        const stepStops = expression.slice(3);
+        const stepColorStops = [{ value: 0, color: expression[2] }];
+        for (let i = 0; i < stepStops.length; i += 2) {
+          stepColorStops.push({
+            value: numberWithCommas(stepStops[i]),
+            color: stepStops[i + 1],
+          });
+        }
+        return stepColorStops;
+      }
       case "interpolate":
-      case "step":
         // Extract stops from the expression
         const stops = expression.slice(3);
         const colorStops = [];
