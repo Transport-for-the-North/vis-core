@@ -22,6 +22,9 @@ import {
   OptionsPopover,
 } from "./LegendLayerGroup.styles";
 
+// Colour styles whose legend is always discrete swatches.
+const DISCRETE_ONLY_STYLES = ["categorical", "stepped", "likert"];
+
 /**
  * LegendLayerGroup
  *
@@ -105,9 +108,10 @@ const LegendLayerGroup = ({
 
   // --- Display mode resolution ---
   // Continuous display requires at least two numeric stops to form a gradient
-  // range. Categorical layers always fall back to discrete swatches.
+  // range. Categorical and stepped (Likert) layers are drawn as distinct bands
+  // on the map, so they always use discrete swatches and get no cog toggle.
   const canBeContinuous =
-    item.style !== "categorical" &&
+    !DISCRETE_ONLY_STYLES.includes(item.style) &&
     item.legendEntriesNumeric &&
     item.legendEntriesNumeric.filter(Number.isFinite).length > 1;
 

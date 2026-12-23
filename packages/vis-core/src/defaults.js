@@ -114,7 +114,9 @@ export const defaultBgColour = brandTokens.palette.navy;
 export const defaultMapColourMapper = {
   'diverging': { value: 'BrBG', label: 'BrBG' },
   'continuous': { value: 'YlGnBu', label: 'YlGnBu' },
-  'categorical': { value: 'Accent', lable: 'Accent'}
+  'categorical': { value: 'Accent', lable: 'Accent'},
+  'stepped': { value: 'YlGnBu', label: 'YlGnBu' },
+  'likert': { value: 'YlGnBu', label: 'YlGnBu' }
 }
 
 export const REQUEST_CONFIG = {

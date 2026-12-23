@@ -469,12 +469,34 @@ export const updateOpacityExpression = (existingExpr, newOpacity) => {
 
 
 /**
+ * Builds a MapLibre `step` colour expression for stepped (Likert) styles.
+ * The first colour is the base output for values below bins[1]; each later
+ * bin is the threshold where the next colour starts. bins[0] is the band floor
+ * and has no place in a `step` expression.
+ *
+ * @param {Array<number>} bins - Ascending band breaks, e.g. [0, 20, 40, 60, 80].
+ * @param {Array<string>} colours - One colour per bin.
+ * @returns {Array|string} A `step` expression, or a single colour when there are fewer than two bins.
+ */
+const buildStepColourExpression = (bins, colours) => {
+  const baseColour = colours?.[0] ?? "rgba(0, 0, 0, 0)";
+  if (!Array.isArray(bins) || bins.length < 2) {
+    return baseColour;
+  }
+  const stops = [];
+  for (let i = 1; i < bins.length; i++) {
+    stops.push(bins[i], colours[i]);
+  }
+  return ["step", ["feature-state", "value"], baseColour, ...stops];
+};
+
+/**
  * Generates a Mapbox GL paint property object based on the provided parameters.
  * This function is designed to create paint properties for various map features such as polygons, lines, circles, and points.
  *
  * @function createPaintProperty
  * @param {Array.<(number|string)>} bins - The different breaks used for the legend
- * @param {string} style - The type of geometries that we want to display on the map. Supported styles include 'polygon-continuous', 'polygon-diverging', 'line-continuous', 'line-diverging', 'circle-continuous', 'circle-diverging', 'point-continuous', and 'point-diverging'.
+ * @param {string} style - The type of geometries that we want to display on the map. Supported styles include 'polygon-continuous', 'polygon-diverging', 'line-continuous', 'line-diverging', 'circle-continuous', 'circle-diverging', 'point-continuous', 'point-diverging', 'polygon-stepped', 'line-stepped' and their 'likert' aliases.
  * @param {Array.<string>} colours - The array of colours available for the styling. Usually an array of #FFFF
  * @param {float} opacityValue - The current opacity value, between 0 and 1
  * @param {float} widthValue - 
@@ -563,6 +585,19 @@ export function createPaintProperty(bins, style, colours, opacityValue, layerCon
         "fill-outline-color": "rgba(255, 255, 0, 0)",
       };
     }
+    case "polygon-stepped":
+    case "polygon-likert": {
+      return {
+        "fill-color": buildStepColourExpression(workingBins, colours),
+        "fill-opacity": [
+          "case",
+          ["==", ["feature-state", "value"], null],
+          0,
+          opacityValue ?? 0.65,
+        ],
+        "fill-outline-color": "rgba(255, 255, 0, 0)",
+      };
+    }
     case "polygon-categorical":
       // Assuming 'bins' is an array of category values and 'colours' is an array of corresponding colors
       let categoricalColors = [];
@@ -583,6 +618,32 @@ export function createPaintProperty(bins, style, colours, opacityValue, layerCon
           ["feature-state", "value"],
           ...colors,
         ],
+        "line-width": shouldFixLineWidth
+          ? fixedLineWidth
+          : [
+              "interpolate",
+              ["linear"],
+              ["feature-state", "value"],
+              ...widthObject,
+            ],
+        "line-opacity": [
+          "case",
+          ["in", ["feature-state", "value"], ["literal", [null]]],
+          0,
+          opacityValue ?? 1,
+        ],
+        "line-offset": layerConfig.defaultLineOffset ?? [
+          "interpolate",
+          ["linear"],
+          ["feature-state", "valueAbs"],
+          Math.min(...bins), -1,
+          Math.max(...bins), -5
+        ]
+      };
+    case "line-stepped":
+    case "line-likert":
+      return {
+        "line-color": buildStepColourExpression(workingBins, colours),
         "line-width": shouldFixLineWidth
           ? fixedLineWidth
           : [
@@ -885,6 +946,8 @@ export const resetPaintProperty = (style) => {
     case "polygon-diverging":
     case "polygon-continuous":
     case "polygon-categorical":
+    case "polygon-stepped":
+    case "polygon-likert":
       return {
         "fill-color": "rgba(0, 0, 0, 0)",
         "fill-opacity": 0,
@@ -893,6 +956,8 @@ export const resetPaintProperty = (style) => {
     case "line-continuous":
     case "line-diverging":
     case "line-categorical":
+    case "line-stepped":
+    case "line-likert":
       return {
         "line-color": "rgba(0, 0, 0, 0)",
         "line-width": 0,
@@ -1063,7 +1128,11 @@ export const reclassifyData = (
     return num === 0.01 ? 0 : num;
   }
 
-  if (style.includes("continuous")) {
+  if (
+    style.includes("continuous") ||
+    style.includes("stepped") ||
+    style.includes("likert")
+  ) {
     let values = data.map((value) => value.value);
 
     //* NB BELOW COMMENTED OUT AS YIELDS BUGGY/SEEMING BROKEN RESULTS.
